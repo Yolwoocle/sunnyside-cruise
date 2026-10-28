@@ -81,6 +81,8 @@ void fragment() {
 	float z = map(UV.y, 0.0, 1.0, min_uv_perspective, max_uv_perspective);
 	new_uv /= z;
 	
+	new_uv = UV * vec2(0.3, 1.0)*0.6; //TUTO
+	
 	vec2 scroll_vec = vec2(scroll, 0.0);
 	
 	// Gradient
@@ -92,8 +94,11 @@ void fragment() {
 		vec3(new_uv * noise_scale + scroll_vec, TIME*wave_time_scale),
 		noise_octaves, amplitude, noise_frequency, noise_value
 	);
-	wave_noise = map(wave_noise, 0.0, 1.0, -wave_scale, wave_scale);
+	//wave_noise = map(wave_noise, 0.0, 1.0, -wave_scale, wave_scale);
 	
+	COLOR = vec4(vec3(wave_noise), 1.0);
+	
+	/*
 	// Map to palette
 	float noisy_gradient = wave_noise + gradient;
 	int palette_index = int(map(noisy_gradient, 0.0, 1.0, 0.0, 4.0));
@@ -114,6 +119,7 @@ void fragment() {
 	
 	COLOR = col;
 	//COLOR = vec4(map(wave_noise, -wave_scale, wave_scale, 0.0, 1.0));
+	*/
 }
 
 //void light() {

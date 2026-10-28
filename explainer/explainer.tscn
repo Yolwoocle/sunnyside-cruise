@@ -1,0 +1,1356 @@
+[gd_scene format=3 uid="uid://croxqm0m1iexc"]
+
+[ext_resource type="Shader" uid="uid://ytikrydpxbci" path="res://explainer/explainer_grid.gdshader" id="1_dc45c"]
+[ext_resource type="Texture2D" uid="uid://vj23q2jxv866" path="res://explainer/dotted_line.png" id="1_hdevk"]
+[ext_resource type="Shader" uid="uid://b33n3c3ts8b7q" path="res://scenes/water.gdshader" id="1_isxip"]
+[ext_resource type="Shader" uid="uid://ckjjjh7g81bid" path="res://explainer/explainer_line.gdshader" id="1_jh6n0"]
+[ext_resource type="FontFile" uid="uid://bm6vp3fkyvk12" path="res://assets/font.ttf" id="2_5epci"]
+[ext_resource type="Texture2D" uid="uid://b5mk5kjppoey2" path="res://explainer/grid.png" id="2_e4j87"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_fxgpb"]
+shader = ExtResource("1_dc45c")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_mpxm1"]
+shader = ExtResource("1_jh6n0")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_0xm2m"]
+shader = ExtResource("1_isxip")
+shader_parameter/palette = PackedColorArray(0.14117648, 0.37254903, 0.54901963, 1, 0.22352941, 0.5019608, 0.7411765, 1, 0.29803923, 0.64705884, 0.7764706, 1, 0.3647059, 0.76862746, 0.80784315, 1)
+shader_parameter/highlight_color = Color(0.6509804, 0.9490196, 0.94509804, 1)
+shader_parameter/scroll = 0.0
+shader_parameter/uv_scale = Vector2(1, 1.555)
+shader_parameter/min_uv_perspective = 0.715
+shader_parameter/max_uv_perspective = 1.44
+shader_parameter/wave_scale = 0.6
+shader_parameter/noise_octaves = 3
+shader_parameter/noise_scale = 10.0
+shader_parameter/noise_frequency = 3.0
+shader_parameter/noise_value = -0.03
+shader_parameter/wave_time_scale = 0.1
+shader_parameter/highlight_noise_octaves = 3
+shader_parameter/highlight_noise_scale = 10.0
+shader_parameter/highlight_noise_frequency = 3.0
+shader_parameter/highlight_noise_value = 0.0
+shader_parameter/highlight_threshold = 0.71
+shader_parameter/highlight_time_scale = 0.1
+
+[sub_resource type="Shader" id="Shader_5epci"]
+code = "shader_type canvas_item;
+
+uniform vec4 palette[4] : source_color;
+uniform vec4 highlight_color: source_color;
+
+uniform float scroll = 0.0;
+uniform vec2 uv_scale = vec2(1.0);
+uniform float min_uv_perspective = 1.0;
+uniform float max_uv_perspective = 2.0;
+
+uniform float wave_scale = 0.6;
+uniform int noise_octaves = 3;
+uniform float noise_scale = 10.0;
+uniform float noise_frequency = 3.0;
+uniform float noise_value = 0.0;
+uniform float wave_time_scale = 0.1;
+
+uniform int highlight_noise_octaves = 3;
+uniform float highlight_noise_scale = 10.0;
+uniform float highlight_noise_frequency = 3.0;
+uniform float highlight_noise_value = 0.0;
+uniform float highlight_threshold = 0.8;
+uniform float highlight_time_scale = 0.2;
+
+// 3D Random function: Returns a random gradient vector for a 3D point
+vec3 random(vec3 p) {
+	p = vec3( dot(p, vec3(127.1, 311.7, 74.7)),
+			  dot(p, vec3(269.5, 183.3, 246.1)),
+			  dot(p, vec3(113.5, 271.9, 124.6)) );
+	return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+
+float noise(vec3 p) {
+	// https://godotshaders.com/snippet/2d-noise/
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+
+	// Quintic interpolation curve
+	vec3 u = f * f * (3.0 - 2.0 * f);
+
+	// Calculate gradients for the 8 corners of the cube
+	float n000 = dot(random(i + vec3(0, 0, 0)), f - vec3(0, 0, 0));
+	float n100 = dot(random(i + vec3(1, 0, 0)), f - vec3(1, 0, 0));
+	float n010 = dot(random(i + vec3(0, 1, 0)), f - vec3(0, 1, 0));
+	float n110 = dot(random(i + vec3(1, 1, 0)), f - vec3(1, 1, 0));
+	float n001 = dot(random(i + vec3(0, 0, 1)), f - vec3(0, 0, 1));
+	float n101 = dot(random(i + vec3(1, 0, 1)), f - vec3(1, 0, 1));
+	float n011 = dot(random(i + vec3(0, 1, 1)), f - vec3(0, 1, 1));
+	float n111 = dot(random(i + vec3(1, 1, 1)), f - vec3(1, 1, 1));
+
+	// Mix the values together (Trilinear interpolation)
+	return mix(
+		mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+		mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
+		u.z
+	) + 0.5;
+}
+
+float fbm(vec3 p, int octaves, float amplitude, float frequency, float value) {
+	// https://godotshaders.com/snippet/fractal-brownian-motion-fbm/
+	
+	for(int i = 0; i < octaves; i++) {
+		value += amplitude * noise(frequency * p);
+		amplitude *= 0.5;
+		frequency *= 2.0;
+	}
+	return value;
+}
+
+float map(float value, float fromA, float fromB, float toA, float toB) {
+	return toA + ((value - fromA) / (fromB - fromA)) * (toB - toA);
+}
+
+void vertex() {
+	// Called for every vertex the material is visible on.
+}
+
+void fragment() {
+	// Called for every pixel the material is visible on.
+	vec2 new_uv = uv_scale * (UV + vec2(-0.5, 0.0));
+	float z = map(UV.y, 0.0, 1.0, min_uv_perspective, max_uv_perspective);
+	new_uv /= z;
+	
+	new_uv = UV * vec2(0.3, 1.0); //TUTO
+	
+	vec2 scroll_vec = vec2(scroll, 0.0);
+	
+	// Gradient
+	float gradient = map(new_uv.y, 0.0, 1.0, 1.0, 0.0);
+	
+	// Noise 
+	float amplitude = 0.5;
+	float wave_noise = fbm(
+		vec3(new_uv*0.6 * noise_scale + scroll_vec, TIME*wave_time_scale),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+	wave_noise = map(wave_noise, 0.0, 1.0, -wave_scale, wave_scale);
+	
+	COLOR = vec4(vec3(wave_noise), 1.0);
+	
+	/*
+	// Map to palette
+	float noisy_gradient = wave_noise + gradient;
+	int palette_index = int(map(noisy_gradient, 0.0, 1.0, 0.0, 4.0));
+	palette_index = clamp(palette_index, 0, 3);
+	vec4 col = palette[palette_index];
+	
+	// Highlights
+	float highlight_noise = fbm(
+		vec3((new_uv + vec2(20.0)) * highlight_noise_scale + scroll_vec, TIME*highlight_time_scale),
+		highlight_noise_octaves, 
+		amplitude, 
+		highlight_noise_frequency, 
+		highlight_noise_value
+	);
+	if (highlight_noise >= highlight_threshold) {
+		col = highlight_color;
+	}
+	
+	COLOR = col;
+	//COLOR = vec4(map(wave_noise, -wave_scale, wave_scale, 0.0, 1.0));
+	*/
+}
+
+//void light() {
+//	// Called for every pixel for every light affecting the CanvasItem.
+//	// Uncomment to replace the default light processing function with this one.
+//}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_hdevk"]
+shader = SubResource("Shader_5epci")
+shader_parameter/palette = PackedColorArray(0.14117648, 0.37254903, 0.54901963, 1, 0.22352941, 0.5019608, 0.7411765, 1, 0.29803923, 0.64705884, 0.7764706, 1, 0.3647059, 0.76862746, 0.80784315, 1)
+shader_parameter/highlight_color = Color(0.6509804, 0.9490196, 0.94509804, 1)
+shader_parameter/scroll = 0.0
+shader_parameter/uv_scale = Vector2(1, 1.555)
+shader_parameter/min_uv_perspective = 0.715
+shader_parameter/max_uv_perspective = 1.44
+shader_parameter/wave_scale = 0.6
+shader_parameter/noise_octaves = 3
+shader_parameter/noise_scale = 10.0
+shader_parameter/noise_frequency = 3.0
+shader_parameter/noise_value = -0.03
+shader_parameter/wave_time_scale = 0.1
+shader_parameter/highlight_noise_octaves = 3
+shader_parameter/highlight_noise_scale = 10.0
+shader_parameter/highlight_noise_frequency = 3.0
+shader_parameter/highlight_noise_value = 0.0
+shader_parameter/highlight_threshold = 0.71
+shader_parameter/highlight_time_scale = 0.1
+
+[sub_resource type="Shader" id="Shader_hdevk"]
+code = "shader_type canvas_item;
+
+uniform vec4 palette[4] : source_color;
+uniform vec4 highlight_color: source_color;
+
+uniform float scroll = 0.0;
+uniform vec2 uv_scale = vec2(1.0);
+uniform float min_uv_perspective = 1.0;
+uniform float max_uv_perspective = 2.0;
+
+uniform float wave_scale = 0.6;
+uniform int noise_octaves = 3;
+uniform float noise_scale = 10.0;
+uniform float noise_frequency = 3.0;
+uniform float noise_value = 0.0;
+uniform float wave_time_scale = 0.1;
+
+uniform int highlight_noise_octaves = 3;
+uniform float highlight_noise_scale = 10.0;
+uniform float highlight_noise_frequency = 3.0;
+uniform float highlight_noise_value = 0.0;
+uniform float highlight_threshold = 0.8;
+uniform float highlight_time_scale = 0.2;
+
+// 3D Random function: Returns a random gradient vector for a 3D point
+vec3 random(vec3 p) {
+	p = vec3( dot(p, vec3(127.1, 311.7, 74.7)),
+			  dot(p, vec3(269.5, 183.3, 246.1)),
+			  dot(p, vec3(113.5, 271.9, 124.6)) );
+	return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+
+float noise(vec3 p) {
+	// https://godotshaders.com/snippet/2d-noise/
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+
+	// Quintic interpolation curve
+	vec3 u = f * f * (3.0 - 2.0 * f);
+
+	// Calculate gradients for the 8 corners of the cube
+	float n000 = dot(random(i + vec3(0, 0, 0)), f - vec3(0, 0, 0));
+	float n100 = dot(random(i + vec3(1, 0, 0)), f - vec3(1, 0, 0));
+	float n010 = dot(random(i + vec3(0, 1, 0)), f - vec3(0, 1, 0));
+	float n110 = dot(random(i + vec3(1, 1, 0)), f - vec3(1, 1, 0));
+	float n001 = dot(random(i + vec3(0, 0, 1)), f - vec3(0, 0, 1));
+	float n101 = dot(random(i + vec3(1, 0, 1)), f - vec3(1, 0, 1));
+	float n011 = dot(random(i + vec3(0, 1, 1)), f - vec3(0, 1, 1));
+	float n111 = dot(random(i + vec3(1, 1, 1)), f - vec3(1, 1, 1));
+
+	// Mix the values together (Trilinear interpolation)
+	return mix(
+		mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+		mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
+		u.z
+	) + 0.5;
+}
+
+float fbm(vec3 p, int octaves, float amplitude, float frequency, float value) {
+	// https://godotshaders.com/snippet/fractal-brownian-motion-fbm/
+	
+	for(int i = 0; i < octaves; i++) {
+		value += amplitude * noise(frequency * p);
+		amplitude *= 0.5;
+		frequency *= 2.0;
+	}
+	return value;
+}
+
+float map(float value, float fromA, float fromB, float toA, float toB) {
+	return toA + ((value - fromA) / (fromB - fromA)) * (toB - toA);
+}
+
+void vertex() {
+	// Called for every vertex the material is visible on.
+}
+
+void fragment() {
+	// Called for every pixel the material is visible on.
+	vec2 new_uv = uv_scale * (UV + vec2(-0.5, 0.0));
+	float z = map(UV.y, 0.0, 1.0, min_uv_perspective, max_uv_perspective);
+	new_uv /= z;
+	
+	new_uv = UV * vec2(0.3, 1.0); //TUTO
+	
+	vec2 scroll_vec = vec2(scroll, 0.0);
+	
+	// Gradient
+	float gradient = map(new_uv.y, 0.0, 1.0, 1.0, 0.0);
+	
+	// Noise 
+	float amplitude = 0.5;
+	float wave_noise = fbm(
+		vec3(new_uv*0.6 * noise_scale + scroll_vec, TIME*wave_time_scale),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+	wave_noise = map(wave_noise, 0.0, 1.0, -wave_scale, wave_scale);
+	
+	
+	// Map to palette
+	float noisy_gradient = wave_noise + gradient;
+	COLOR = vec4(vec3(noisy_gradient), 1.0);
+	/*
+	int palette_index = int(map(noisy_gradient, 0.0, 1.0, 0.0, 4.0));
+	palette_index = clamp(palette_index, 0, 3);
+	vec4 col = palette[palette_index];
+	
+	// Highlights
+	float highlight_noise = fbm(
+		vec3((new_uv + vec2(20.0)) * highlight_noise_scale + scroll_vec, TIME*highlight_time_scale),
+		highlight_noise_octaves, 
+		amplitude, 
+		highlight_noise_frequency, 
+		highlight_noise_value
+	);
+	if (highlight_noise >= highlight_threshold) {
+		col = highlight_color;
+	}
+	
+	COLOR = col;
+	//COLOR = vec4(map(wave_noise, -wave_scale, wave_scale, 0.0, 1.0));
+	*/
+}
+
+//void light() {
+//	// Called for every pixel for every light affecting the CanvasItem.
+//	// Uncomment to replace the default light processing function with this one.
+//}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_jh6n0"]
+shader = SubResource("Shader_hdevk")
+shader_parameter/palette = PackedColorArray(0.14117648, 0.37254903, 0.54901963, 1, 0.22352941, 0.5019608, 0.7411765, 1, 0.29803923, 0.64705884, 0.7764706, 1, 0.3647059, 0.76862746, 0.80784315, 1)
+shader_parameter/highlight_color = Color(0.6509804, 0.9490196, 0.94509804, 1)
+shader_parameter/scroll = 0.0
+shader_parameter/uv_scale = Vector2(1, 1.555)
+shader_parameter/min_uv_perspective = 0.715
+shader_parameter/max_uv_perspective = 1.44
+shader_parameter/wave_scale = 0.6
+shader_parameter/noise_octaves = 3
+shader_parameter/noise_scale = 10.0
+shader_parameter/noise_frequency = 3.0
+shader_parameter/noise_value = -0.03
+shader_parameter/wave_time_scale = 0.1
+shader_parameter/highlight_noise_octaves = 3
+shader_parameter/highlight_noise_scale = 10.0
+shader_parameter/highlight_noise_frequency = 3.0
+shader_parameter/highlight_noise_value = 0.0
+shader_parameter/highlight_threshold = 0.71
+shader_parameter/highlight_time_scale = 0.1
+
+[sub_resource type="Shader" id="Shader_jh6n0"]
+code = "shader_type canvas_item;
+
+uniform vec4 palette[4] : source_color;
+uniform vec4 highlight_color: source_color;
+
+uniform float scroll = 0.0;
+uniform vec2 uv_scale = vec2(1.0);
+uniform float min_uv_perspective = 1.0;
+uniform float max_uv_perspective = 2.0;
+
+uniform float wave_scale = 0.6;
+uniform int noise_octaves = 3;
+uniform float noise_scale = 10.0;
+uniform float noise_frequency = 3.0;
+uniform float noise_value = 0.0;
+uniform float wave_time_scale = 0.1;
+
+uniform int highlight_noise_octaves = 3;
+uniform float highlight_noise_scale = 10.0;
+uniform float highlight_noise_frequency = 3.0;
+uniform float highlight_noise_value = 0.0;
+uniform float highlight_threshold = 0.8;
+uniform float highlight_time_scale = 0.2;
+
+// 3D Random function: Returns a random gradient vector for a 3D point
+vec3 random(vec3 p) {
+	p = vec3( dot(p, vec3(127.1, 311.7, 74.7)),
+			  dot(p, vec3(269.5, 183.3, 246.1)),
+			  dot(p, vec3(113.5, 271.9, 124.6)) );
+	return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+
+float noise(vec3 p) {
+	// https://godotshaders.com/snippet/2d-noise/
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+
+	// Quintic interpolation curve
+	vec3 u = f * f * (3.0 - 2.0 * f);
+
+	// Calculate gradients for the 8 corners of the cube
+	float n000 = dot(random(i + vec3(0, 0, 0)), f - vec3(0, 0, 0));
+	float n100 = dot(random(i + vec3(1, 0, 0)), f - vec3(1, 0, 0));
+	float n010 = dot(random(i + vec3(0, 1, 0)), f - vec3(0, 1, 0));
+	float n110 = dot(random(i + vec3(1, 1, 0)), f - vec3(1, 1, 0));
+	float n001 = dot(random(i + vec3(0, 0, 1)), f - vec3(0, 0, 1));
+	float n101 = dot(random(i + vec3(1, 0, 1)), f - vec3(1, 0, 1));
+	float n011 = dot(random(i + vec3(0, 1, 1)), f - vec3(0, 1, 1));
+	float n111 = dot(random(i + vec3(1, 1, 1)), f - vec3(1, 1, 1));
+
+	// Mix the values together (Trilinear interpolation)
+	return mix(
+		mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+		mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
+		u.z
+	) + 0.5;
+}
+
+float fbm(vec3 p, int octaves, float amplitude, float frequency, float value) {
+	// https://godotshaders.com/snippet/fractal-brownian-motion-fbm/
+	
+	for(int i = 0; i < octaves; i++) {
+		value += amplitude * noise(frequency * p);
+		amplitude *= 0.5;
+		frequency *= 2.0;
+	}
+	return value;
+}
+
+float map(float value, float fromA, float fromB, float toA, float toB) {
+	return toA + ((value - fromA) / (fromB - fromA)) * (toB - toA);
+}
+
+void vertex() {
+	// Called for every vertex the material is visible on.
+}
+
+void fragment() {
+	// Called for every pixel the material is visible on.
+	vec2 new_uv = uv_scale * (UV + vec2(-0.5, 0.0));
+	float z = map(UV.y, 0.0, 1.0, min_uv_perspective, max_uv_perspective);
+	new_uv /= z;
+	
+	new_uv = UV * vec2(0.3, 1.0); //TUTO
+	
+	vec2 scroll_vec = vec2(scroll, 0.0);
+	
+	// Gradient
+	float gradient = map(new_uv.y, 0.0, 1.0, 1.0, 0.0);
+	
+	// Noise 
+	float amplitude = 0.5;
+	float wave_noise = fbm(
+		vec3(new_uv*0.6 * noise_scale + scroll_vec, TIME*wave_time_scale),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+	wave_noise = map(wave_noise, 0.0, 1.0, -wave_scale, wave_scale);
+	
+	
+	// Map to palette
+	float noisy_gradient = wave_noise + gradient;
+	
+	int palette_index = int(map(noisy_gradient, 0.0, 1.0, 0.0, 4.0));
+	palette_index = clamp(palette_index, 0, 3);
+	vec4 col = palette[palette_index];
+	
+	COLOR = col;
+	/*
+	// Highlights
+	float highlight_noise = fbm(
+		vec3((new_uv + vec2(20.0)) * highlight_noise_scale + scroll_vec, TIME*highlight_time_scale),
+		highlight_noise_octaves, 
+		amplitude, 
+		highlight_noise_frequency, 
+		highlight_noise_value
+	);
+	if (highlight_noise >= highlight_threshold) {
+		col = highlight_color;
+	}
+	
+	COLOR = col;
+	//COLOR = vec4(map(wave_noise, -wave_scale, wave_scale, 0.0, 1.0));
+	*/
+}
+
+//void light() {
+//	// Called for every pixel for every light affecting the CanvasItem.
+//	// Uncomment to replace the default light processing function with this one.
+//}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_qlbry"]
+shader = SubResource("Shader_jh6n0")
+shader_parameter/palette = PackedColorArray(0.14117648, 0.37254903, 0.54901963, 1, 0.22352941, 0.5019608, 0.7411765, 1, 0.29803923, 0.64705884, 0.7764706, 1, 0.3647059, 0.76862746, 0.80784315, 1)
+shader_parameter/highlight_color = Color(0.6509804, 0.9490196, 0.94509804, 1)
+shader_parameter/scroll = 0.0
+shader_parameter/uv_scale = Vector2(1, 1.555)
+shader_parameter/min_uv_perspective = 0.715
+shader_parameter/max_uv_perspective = 1.44
+shader_parameter/wave_scale = 0.6
+shader_parameter/noise_octaves = 3
+shader_parameter/noise_scale = 10.0
+shader_parameter/noise_frequency = 3.0
+shader_parameter/noise_value = -0.03
+shader_parameter/wave_time_scale = 0.1
+shader_parameter/highlight_noise_octaves = 3
+shader_parameter/highlight_noise_scale = 10.0
+shader_parameter/highlight_noise_frequency = 3.0
+shader_parameter/highlight_noise_value = 0.0
+shader_parameter/highlight_threshold = 0.71
+shader_parameter/highlight_time_scale = 0.1
+
+[sub_resource type="Shader" id="Shader_dc45c"]
+code = "shader_type canvas_item;
+
+uniform vec4 palette[4] : source_color;
+uniform vec4 highlight_color: source_color;
+
+uniform float scroll = 0.0;
+uniform vec2 uv_scale = vec2(1.0);
+uniform float min_uv_perspective = 1.0;
+uniform float max_uv_perspective = 2.0;
+
+uniform float wave_scale = 0.6;
+uniform int noise_octaves = 3;
+uniform float noise_scale = 10.0;
+uniform float noise_frequency = 3.0;
+uniform float noise_value = 0.0;
+uniform float wave_time_scale = 0.1;
+
+uniform int highlight_noise_octaves = 3;
+uniform float highlight_noise_scale = 10.0;
+uniform float highlight_noise_frequency = 3.0;
+uniform float highlight_noise_value = 0.0;
+uniform float highlight_threshold = 0.8;
+uniform float highlight_time_scale = 0.2;
+
+// 3D Random function: Returns a random gradient vector for a 3D point
+vec3 random(vec3 p) {
+	p = vec3( dot(p, vec3(127.1, 311.7, 74.7)),
+			  dot(p, vec3(269.5, 183.3, 246.1)),
+			  dot(p, vec3(113.5, 271.9, 124.6)) );
+	return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+
+float noise(vec3 p) {
+	// https://godotshaders.com/snippet/2d-noise/
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+
+	// Quintic interpolation curve
+	vec3 u = f * f * (3.0 - 2.0 * f);
+
+	// Calculate gradients for the 8 corners of the cube
+	float n000 = dot(random(i + vec3(0, 0, 0)), f - vec3(0, 0, 0));
+	float n100 = dot(random(i + vec3(1, 0, 0)), f - vec3(1, 0, 0));
+	float n010 = dot(random(i + vec3(0, 1, 0)), f - vec3(0, 1, 0));
+	float n110 = dot(random(i + vec3(1, 1, 0)), f - vec3(1, 1, 0));
+	float n001 = dot(random(i + vec3(0, 0, 1)), f - vec3(0, 0, 1));
+	float n101 = dot(random(i + vec3(1, 0, 1)), f - vec3(1, 0, 1));
+	float n011 = dot(random(i + vec3(0, 1, 1)), f - vec3(0, 1, 1));
+	float n111 = dot(random(i + vec3(1, 1, 1)), f - vec3(1, 1, 1));
+
+	// Mix the values together (Trilinear interpolation)
+	return mix(
+		mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+		mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
+		u.z
+	) + 0.5;
+}
+
+float fbm(vec3 p, int octaves, float amplitude, float frequency, float value) {
+	// https://godotshaders.com/snippet/fractal-brownian-motion-fbm/
+	
+	for(int i = 0; i < octaves; i++) {
+		value += amplitude * noise(frequency * p);
+		amplitude *= 0.5;
+		frequency *= 2.0;
+	}
+	return value;
+}
+
+float map(float value, float fromA, float fromB, float toA, float toB) {
+	return toA + ((value - fromA) / (fromB - fromA)) * (toB - toA);
+}
+
+void vertex() {
+	// Called for every vertex the material is visible on.
+}
+
+void fragment() {
+	// Called for every pixel the material is visible on.
+	vec2 new_uv = uv_scale * (UV + vec2(-0.5, 0.0));
+	float z = map(UV.y, 0.0, 1.0, min_uv_perspective, max_uv_perspective);
+	new_uv /= z;
+	
+	new_uv = UV * vec2(0.3, 1.0); //TUTO
+	
+	vec2 scroll_vec = vec2(scroll, 0.0);
+	
+	// Gradient
+	float gradient = map(new_uv.y, 0.0, 1.0, 1.0, 0.0);
+	
+	// Noise 
+	float amplitude = 0.5;
+	float wave_noise = fbm(
+		vec3(new_uv*0.6 * noise_scale + scroll_vec, TIME*wave_time_scale),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+	wave_noise = map(wave_noise, 0.0, 1.0, -wave_scale, wave_scale);
+	
+	
+	// Map to palette
+	float noisy_gradient = wave_noise + gradient;
+	
+	int palette_index = int(map(noisy_gradient, 0.0, 1.0, 0.0, 4.0));
+	palette_index = clamp(palette_index, 0, 3);
+	vec4 col = palette[palette_index];
+	
+	COLOR = col;
+	
+	// Highlights
+	float highlight_noise = fbm(
+		vec3((new_uv*0.6 + vec2(20.0)) * highlight_noise_scale + scroll_vec, TIME*highlight_time_scale),
+		highlight_noise_octaves, 
+		amplitude, 
+		highlight_noise_frequency, 
+		highlight_noise_value
+	);
+	if (highlight_noise >= highlight_threshold) {
+		col = highlight_color;
+	}
+	
+	COLOR = col;
+	//COLOR = vec4(map(wave_noise, -wave_scale, wave_scale, 0.0, 1.0));
+	//*/
+}
+
+//void light() {
+//	// Called for every pixel for every light affecting the CanvasItem.
+//	// Uncomment to replace the default light processing function with this one.
+//}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_e4j87"]
+shader = SubResource("Shader_dc45c")
+shader_parameter/palette = PackedColorArray(0.14117648, 0.37254903, 0.54901963, 1, 0.22352941, 0.5019608, 0.7411765, 1, 0.29803923, 0.64705884, 0.7764706, 1, 0.3647059, 0.76862746, 0.80784315, 1)
+shader_parameter/highlight_color = Color(0.6509804, 0.9490196, 0.94509804, 1)
+shader_parameter/scroll = 0.0
+shader_parameter/uv_scale = Vector2(1, 1.555)
+shader_parameter/min_uv_perspective = 0.715
+shader_parameter/max_uv_perspective = 1.44
+shader_parameter/wave_scale = 0.6
+shader_parameter/noise_octaves = 3
+shader_parameter/noise_scale = 10.0
+shader_parameter/noise_frequency = 3.0
+shader_parameter/noise_value = -0.03
+shader_parameter/wave_time_scale = 0.1
+shader_parameter/highlight_noise_octaves = 3
+shader_parameter/highlight_noise_scale = 10.0
+shader_parameter/highlight_noise_frequency = 3.0
+shader_parameter/highlight_noise_value = 0.0
+shader_parameter/highlight_threshold = 0.71
+shader_parameter/highlight_time_scale = 0.1
+
+[sub_resource type="Shader" id="Shader_e4j87"]
+code = "shader_type canvas_item;
+
+uniform vec4 palette[4] : source_color;
+uniform vec4 highlight_color: source_color;
+
+uniform float scroll = 0.0;
+uniform vec2 uv_scale = vec2(1.0);
+uniform float min_uv_perspective = 1.0;
+uniform float max_uv_perspective = 2.0;
+
+uniform float wave_scale = 0.6;
+uniform int noise_octaves = 3;
+uniform float noise_scale = 10.0;
+uniform float noise_frequency = 3.0;
+uniform float noise_value = 0.0;
+uniform float wave_time_scale = 0.1;
+
+uniform int highlight_noise_octaves = 3;
+uniform float highlight_noise_scale = 10.0;
+uniform float highlight_noise_frequency = 3.0;
+uniform float highlight_noise_value = 0.0;
+uniform float highlight_threshold = 0.8;
+uniform float highlight_time_scale = 0.2;
+
+// 3D Random function: Returns a random gradient vector for a 3D point
+vec3 random(vec3 p) {
+	p = vec3( dot(p, vec3(127.1, 311.7, 74.7)),
+			  dot(p, vec3(269.5, 183.3, 246.1)),
+			  dot(p, vec3(113.5, 271.9, 124.6)) );
+	return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+
+float noise(vec3 p) {
+	// https://godotshaders.com/snippet/2d-noise/
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+
+	// Quintic interpolation curve
+	vec3 u = f * f * (3.0 - 2.0 * f);
+
+	// Calculate gradients for the 8 corners of the cube
+	float n000 = dot(random(i + vec3(0, 0, 0)), f - vec3(0, 0, 0));
+	float n100 = dot(random(i + vec3(1, 0, 0)), f - vec3(1, 0, 0));
+	float n010 = dot(random(i + vec3(0, 1, 0)), f - vec3(0, 1, 0));
+	float n110 = dot(random(i + vec3(1, 1, 0)), f - vec3(1, 1, 0));
+	float n001 = dot(random(i + vec3(0, 0, 1)), f - vec3(0, 0, 1));
+	float n101 = dot(random(i + vec3(1, 0, 1)), f - vec3(1, 0, 1));
+	float n011 = dot(random(i + vec3(0, 1, 1)), f - vec3(0, 1, 1));
+	float n111 = dot(random(i + vec3(1, 1, 1)), f - vec3(1, 1, 1));
+
+	// Mix the values together (Trilinear interpolation)
+	return mix(
+		mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+		mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
+		u.z
+	) + 0.5;
+}
+
+float fbm(vec3 p, int octaves, float amplitude, float frequency, float value) {
+	// https://godotshaders.com/snippet/fractal-brownian-motion-fbm/
+	
+	for(int i = 0; i < octaves; i++) {
+		value += amplitude * noise(frequency * p);
+		amplitude *= 0.5;
+		frequency *= 2.0;
+	}
+	return value;
+}
+
+float map(float value, float fromA, float fromB, float toA, float toB) {
+	return toA + ((value - fromA) / (fromB - fromA)) * (toB - toA);
+}
+
+void vertex() {
+	// Called for every vertex the material is visible on.
+}
+
+void fragment() {
+	// Called for every pixel the material is visible on.
+	vec2 new_uv = uv_scale * (UV  + vec2(-0.5, 0.0));
+	float z = map(UV.y, 0.0, 1.0, min_uv_perspective, max_uv_perspective);
+	new_uv /= z;
+	
+	new_uv = new_uv * vec2(0.3, 1.0); //TUTO
+	
+	vec2 scroll_vec = vec2(scroll, 0.0);
+	
+	// Gradient
+	float gradient = map(new_uv.y, 0.0, 1.0, 1.0, 0.0);
+	
+	// Noise 
+	float amplitude = 0.5;
+	float wave_noise = fbm(
+		vec3(vec2(TIME*0.3, 0.0) + new_uv*0.6 * noise_scale + scroll_vec, TIME*wave_time_scale),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+	wave_noise = map(wave_noise, 0.0, 1.0, -wave_scale, wave_scale);
+	
+	
+	// Map to palette
+	float noisy_gradient = wave_noise + gradient;
+	
+	int palette_index = int(map(noisy_gradient, 0.0, 1.0, 0.0, 4.0));
+	palette_index = clamp(palette_index, 0, 3);
+	vec4 col = palette[palette_index];
+	
+	COLOR = col;
+	
+	// Highlights
+	float highlight_noise = fbm(
+		vec3(vec2(TIME*0.3, 0.0) +(new_uv*0.6 + vec2(20.0)) * highlight_noise_scale + scroll_vec, TIME*highlight_time_scale),
+		highlight_noise_octaves, 
+		amplitude, 
+		highlight_noise_frequency, 
+		highlight_noise_value
+	);
+	if (highlight_noise >= highlight_threshold) {
+		col = highlight_color;
+	}
+	
+	COLOR = col;
+	//COLOR = vec4(map(wave_noise, -wave_scale, wave_scale, 0.0, 1.0));
+	//*/
+}
+
+//void light() {
+//	// Called for every pixel for every light affecting the CanvasItem.
+//	// Uncomment to replace the default light processing function with this one.
+//}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_u28oa"]
+shader = SubResource("Shader_e4j87")
+shader_parameter/palette = PackedColorArray(0.14117648, 0.37254903, 0.54901963, 1, 0.22352941, 0.5019608, 0.7411765, 1, 0.29803923, 0.64705884, 0.7764706, 1, 0.3647059, 0.76862746, 0.80784315, 1)
+shader_parameter/highlight_color = Color(0.6509804, 0.9490196, 0.94509804, 1)
+shader_parameter/scroll = 0.0
+shader_parameter/uv_scale = Vector2(1, 1.19)
+shader_parameter/min_uv_perspective = 0.56
+shader_parameter/max_uv_perspective = 1.44
+shader_parameter/wave_scale = 0.6
+shader_parameter/noise_octaves = 3
+shader_parameter/noise_scale = 10.0
+shader_parameter/noise_frequency = 3.0
+shader_parameter/noise_value = -0.03
+shader_parameter/wave_time_scale = 0.1
+shader_parameter/highlight_noise_octaves = 3
+shader_parameter/highlight_noise_scale = 10.0
+shader_parameter/highlight_noise_frequency = 3.0
+shader_parameter/highlight_noise_value = 0.0
+shader_parameter/highlight_threshold = 0.71
+shader_parameter/highlight_time_scale = 0.1
+
+[sub_resource type="Shader" id="Shader_qlbry"]
+code = "shader_type canvas_item;
+
+uniform vec4 palette[4] : source_color;
+uniform vec4 highlight_color: source_color;
+
+uniform float scroll = 0.0;
+uniform vec2 uv_scale = vec2(1.0);
+uniform float min_uv_perspective = 1.0;
+uniform float max_uv_perspective = 2.0;
+
+uniform float wave_scale = 0.6;
+uniform int noise_octaves = 3;
+uniform float noise_scale = 10.0;
+uniform float noise_frequency = 3.0;
+uniform float noise_value = 0.0;
+uniform float wave_time_scale = 0.1;
+
+uniform int highlight_noise_octaves = 3;
+uniform float highlight_noise_scale = 10.0;
+uniform float highlight_noise_frequency = 3.0;
+uniform float highlight_noise_value = 0.0;
+uniform float highlight_threshold = 0.8;
+uniform float highlight_time_scale = 0.2;
+
+// 3D Random function: Returns a random gradient vector for a 3D point
+vec3 random(vec3 p) {
+	p = vec3( dot(p, vec3(127.1, 311.7, 74.7)),
+			  dot(p, vec3(269.5, 183.3, 246.1)),
+			  dot(p, vec3(113.5, 271.9, 124.6)) );
+	return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+
+float noise(vec3 p) {
+	// https://godotshaders.com/snippet/2d-noise/
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+
+	// Quintic interpolation curve
+	vec3 u = f * f * (3.0 - 2.0 * f);
+
+	// Calculate gradients for the 8 corners of the cube
+	float n000 = dot(random(i + vec3(0, 0, 0)), f - vec3(0, 0, 0));
+	float n100 = dot(random(i + vec3(1, 0, 0)), f - vec3(1, 0, 0));
+	float n010 = dot(random(i + vec3(0, 1, 0)), f - vec3(0, 1, 0));
+	float n110 = dot(random(i + vec3(1, 1, 0)), f - vec3(1, 1, 0));
+	float n001 = dot(random(i + vec3(0, 0, 1)), f - vec3(0, 0, 1));
+	float n101 = dot(random(i + vec3(1, 0, 1)), f - vec3(1, 0, 1));
+	float n011 = dot(random(i + vec3(0, 1, 1)), f - vec3(0, 1, 1));
+	float n111 = dot(random(i + vec3(1, 1, 1)), f - vec3(1, 1, 1));
+
+	// Mix the values together (Trilinear interpolation)
+	return mix(
+		mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+		mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
+		u.z
+	) + 0.5;
+}
+
+float fbm(vec3 p, int octaves, float amplitude, float frequency, float value) {
+	// https://godotshaders.com/snippet/fractal-brownian-motion-fbm/
+	
+	for(int i = 0; i < octaves; i++) {
+		value += amplitude * noise(frequency * p);
+		amplitude *= 0.5;
+		frequency *= 2.0;
+	}
+	return value;
+}
+
+float map(float value, float fromA, float fromB, float toA, float toB) {
+	return toA + ((value - fromA) / (fromB - fromA)) * (toB - toA);
+}
+
+void vertex() {
+	// Called for every vertex the material is visible on.
+}
+
+void fragment() {
+	// Called for every pixel the material is visible on.
+	vec2 new_uv = uv_scale * (UV + vec2(-0.5, 0.0));
+	float z = map(UV.y, 0.0, 1.0, min_uv_perspective, max_uv_perspective);
+	new_uv /= z;
+	
+	new_uv = UV * vec2(0.3, 1.0); //TUTO
+	
+	vec2 scroll_vec = vec2(scroll, 0.0);
+	
+	// Gradient
+	float gradient = map(new_uv.y, 0.0, 1.0, 1.0, 0.0);
+	
+	// Noise 
+	float amplitude = 0.5;
+	float wave_noise = fbm(
+		vec3(new_uv * noise_scale + scroll_vec, TIME*wave_time_scale),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+	wave_noise = map(wave_noise, 0.0, 1.0, -wave_scale, wave_scale);
+	
+	
+	// Map to palette
+	float noisy_gradient = wave_noise + gradient;
+	
+	int palette_index = int(map(noisy_gradient, 0.0, 1.0, 0.0, 4.0));
+	palette_index = clamp(palette_index, 0, 3);
+	vec4 col = palette[palette_index];
+	
+	// Highlights
+	float highlight_noise = fbm(
+		vec3((new_uv*0.6 + vec2(20.0)) * highlight_noise_scale + scroll_vec, TIME*highlight_time_scale),
+		highlight_noise_octaves, 
+		amplitude, 
+		highlight_noise_frequency, 
+		highlight_noise_value
+	);
+	if (highlight_noise >= highlight_threshold) {
+		col = highlight_color;
+		COLOR = vec4(col);
+	} else {
+		COLOR = vec4(0.0, 0.0, 0.0, 1.0);
+	}
+	
+	//COLOR = col;
+	//COLOR = vec4(map(wave_noise, -wave_scale, wave_scale, 0.0, 1.0));
+	/*
+	*/
+}
+
+//void light() {
+//	// Called for every pixel for every light affecting the CanvasItem.
+//	// Uncomment to replace the default light processing function with this one.
+//}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_dc45c"]
+shader = SubResource("Shader_qlbry")
+shader_parameter/palette = PackedColorArray(0.14117648, 0.37254903, 0.54901963, 1, 0.22352941, 0.5019608, 0.7411765, 1, 0.29803923, 0.64705884, 0.7764706, 1, 0.3647059, 0.76862746, 0.80784315, 1)
+shader_parameter/highlight_color = Color(0.6509804, 0.9490196, 0.94509804, 1)
+shader_parameter/scroll = 0.0
+shader_parameter/uv_scale = Vector2(1, 1.555)
+shader_parameter/min_uv_perspective = 0.715
+shader_parameter/max_uv_perspective = 1.44
+shader_parameter/wave_scale = 0.6
+shader_parameter/noise_octaves = 3
+shader_parameter/noise_scale = 10.0
+shader_parameter/noise_frequency = 3.0
+shader_parameter/noise_value = -0.03
+shader_parameter/wave_time_scale = 0.1
+shader_parameter/highlight_noise_octaves = 3
+shader_parameter/highlight_noise_scale = 10.0
+shader_parameter/highlight_noise_frequency = 3.0
+shader_parameter/highlight_noise_value = 0.0
+shader_parameter/highlight_threshold = 0.71
+shader_parameter/highlight_time_scale = 0.1
+
+[sub_resource type="Shader" id="Shader_isxip"]
+code = "shader_type canvas_item;
+
+uniform vec4 palette[4] : source_color;
+uniform vec4 highlight_color: source_color;
+
+uniform float scroll = 0.0;
+uniform vec2 uv_scale = vec2(1.0);
+uniform float min_uv_perspective = 1.0;
+uniform float max_uv_perspective = 2.0;
+
+uniform float wave_scale = 0.6;
+uniform int noise_octaves = 3;
+uniform float noise_scale = 10.0;
+uniform float noise_frequency = 3.0;
+uniform float noise_value = 0.0;
+uniform float wave_time_scale = 0.1;
+
+uniform int highlight_noise_octaves = 3;
+uniform float highlight_noise_scale = 10.0;
+uniform float highlight_noise_frequency = 3.0;
+uniform float highlight_noise_value = 0.0;
+uniform float highlight_threshold = 0.8;
+uniform float highlight_time_scale = 0.2;
+
+// 3D Random function: Returns a random gradient vector for a 3D point
+vec3 random(vec3 p) {
+	p = vec3( dot(p, vec3(127.1, 311.7, 74.7)),
+			  dot(p, vec3(269.5, 183.3, 246.1)),
+			  dot(p, vec3(113.5, 271.9, 124.6)) );
+	return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+
+float noise(vec3 p) {
+	// https://godotshaders.com/snippet/2d-noise/
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+
+	// Quintic interpolation curve
+	vec3 u = f * f * (3.0 - 2.0 * f);
+
+	// Calculate gradients for the 8 corners of the cube
+	float n000 = dot(random(i + vec3(0, 0, 0)), f - vec3(0, 0, 0));
+	float n100 = dot(random(i + vec3(1, 0, 0)), f - vec3(1, 0, 0));
+	float n010 = dot(random(i + vec3(0, 1, 0)), f - vec3(0, 1, 0));
+	float n110 = dot(random(i + vec3(1, 1, 0)), f - vec3(1, 1, 0));
+	float n001 = dot(random(i + vec3(0, 0, 1)), f - vec3(0, 0, 1));
+	float n101 = dot(random(i + vec3(1, 0, 1)), f - vec3(1, 0, 1));
+	float n011 = dot(random(i + vec3(0, 1, 1)), f - vec3(0, 1, 1));
+	float n111 = dot(random(i + vec3(1, 1, 1)), f - vec3(1, 1, 1));
+
+	// Mix the values together (Trilinear interpolation)
+	return mix(
+		mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+		mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
+		u.z
+	) + 0.5;
+}
+
+float fbm(vec3 p, int octaves, float amplitude, float frequency, float value) {
+	// https://godotshaders.com/snippet/fractal-brownian-motion-fbm/
+	
+	for(int i = 0; i < octaves; i++) {
+		value += amplitude * noise(frequency * p);
+		amplitude *= 0.5;
+		frequency *= 2.0;
+	}
+	return value;
+}
+
+float map(float value, float fromA, float fromB, float toA, float toB) {
+	return toA + ((value - fromA) / (fromB - fromA)) * (toB - toA);
+}
+
+void vertex() {
+	// Called for every vertex the material is visible on.
+}
+
+void fragment() {
+	// Called for every pixel the material is visible on.
+	vec2 new_uv = uv_scale * (UV + vec2(-0.5, 0.0));
+	float z = map(UV.y, 0.0, 1.0, min_uv_perspective, max_uv_perspective);
+	new_uv /= z;
+	
+	new_uv = UV; //TUTO
+	
+	vec2 scroll_vec = vec2(scroll, 0.0);
+	
+	// Gradient
+	float gradient = map(new_uv.y, 0.0, 1.0, 1.0, 0.0);
+	COLOR = vec4(gradient, gradient, gradient, 1.0);
+	
+	/*
+	// Noise 
+	float amplitude = 0.5;
+	float wave_noise = fbm(
+		vec3(new_uv * noise_scale + scroll_vec, TIME*wave_time_scale),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+	//wave_noise = map(wave_noise, 0.0, 1.0, -wave_scale, wave_scale);
+	
+	COLOR = vec4(vec3(wave_noise), 1.0);
+	
+	// Map to palette
+	float noisy_gradient = wave_noise + gradient;
+	int palette_index = int(map(noisy_gradient, 0.0, 1.0, 0.0, 4.0));
+	palette_index = clamp(palette_index, 0, 3);
+	vec4 col = palette[palette_index];
+	
+	// Highlights
+	float highlight_noise = fbm(
+		vec3((new_uv + vec2(20.0)) * highlight_noise_scale + scroll_vec, TIME*highlight_time_scale),
+		highlight_noise_octaves, 
+		amplitude, 
+		highlight_noise_frequency, 
+		highlight_noise_value
+	);
+	if (highlight_noise >= highlight_threshold) {
+		col = highlight_color;
+	}
+	
+	COLOR = col;
+	//COLOR = vec4(map(wave_noise, -wave_scale, wave_scale, 0.0, 1.0));
+	*/
+}
+
+//void light() {
+//	// Called for every pixel for every light affecting the CanvasItem.
+//	// Uncomment to replace the default light processing function with this one.
+//}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_5epci"]
+shader = SubResource("Shader_isxip")
+shader_parameter/palette = PackedColorArray(0.14117648, 0.37254903, 0.54901963, 1, 0.22352941, 0.5019608, 0.7411765, 1, 0.29803923, 0.64705884, 0.7764706, 1, 0.3647059, 0.76862746, 0.80784315, 1)
+shader_parameter/highlight_color = Color(0.6509804, 0.9490196, 0.94509804, 1)
+shader_parameter/scroll = 0.0
+shader_parameter/uv_scale = Vector2(1, 1.555)
+shader_parameter/min_uv_perspective = 0.715
+shader_parameter/max_uv_perspective = 1.44
+shader_parameter/wave_scale = 0.6
+shader_parameter/noise_octaves = 3
+shader_parameter/noise_scale = 10.0
+shader_parameter/noise_frequency = 3.0
+shader_parameter/noise_value = -0.03
+shader_parameter/wave_time_scale = 0.1
+shader_parameter/highlight_noise_octaves = 3
+shader_parameter/highlight_noise_scale = 10.0
+shader_parameter/highlight_noise_frequency = 3.0
+shader_parameter/highlight_noise_value = 0.0
+shader_parameter/highlight_threshold = 0.71
+shader_parameter/highlight_time_scale = 0.1
+
+[sub_resource type="LabelSettings" id="LabelSettings_g4v7s"]
+font = ExtResource("2_5epci")
+font_size = 33
+
+[sub_resource type="LabelSettings" id="LabelSettings_dc45c"]
+font = ExtResource("2_5epci")
+font_size = 28
+font_color = Color(0.31135654, 0.31135657, 0.31135654, 1)
+
+[node name="Node" type="Node2D" unique_id=796218376]
+
+[node name="Water8" type="TextureRect" parent="." unique_id=444517171]
+z_index = -20
+material = SubResource("ShaderMaterial_fxgpb")
+custom_minimum_size = Vector2(0, 22.97)
+offset_left = -153.0
+offset_top = -195.0
+offset_right = 1537.0
+offset_bottom = 738.0
+texture = ExtResource("2_e4j87")
+stretch_mode = 1
+
+[node name="Line2D" type="Line2D" parent="." unique_id=467893461]
+z_index = -1
+texture_repeat = 2
+material = SubResource("ShaderMaterial_mpxm1")
+position = Vector2(-78, -1)
+points = PackedVector2Array(142, 91, 232, 91)
+texture = ExtResource("1_hdevk")
+texture_mode = 1
+
+[node name="Line2D2" type="Line2D" parent="." unique_id=1235918596]
+z_index = -1
+texture_repeat = 2
+material = SubResource("ShaderMaterial_mpxm1")
+position = Vector2(154, 217)
+points = PackedVector2Array(142, 91, 248, 10)
+texture = ExtResource("1_hdevk")
+texture_mode = 1
+
+[node name="Line2D6" type="Line2D" parent="." unique_id=1950291961]
+z_index = -1
+texture_repeat = 2
+material = SubResource("ShaderMaterial_mpxm1")
+position = Vector2(640, 339)
+points = PackedVector2Array(142, 91, 248, 10)
+texture = ExtResource("1_hdevk")
+texture_mode = 1
+
+[node name="Line2D7" type="Line2D" parent="." unique_id=1001951564]
+z_index = -1
+texture_repeat = 2
+material = SubResource("ShaderMaterial_mpxm1")
+position = Vector2(641, 334)
+points = PackedVector2Array(388, -18, 486, -18)
+texture = ExtResource("1_hdevk")
+texture_mode = 1
+
+[node name="Line2D3" type="Line2D" parent="." unique_id=901699547]
+z_index = -1
+texture_repeat = 2
+material = SubResource("ShaderMaterial_mpxm1")
+position = Vector2(154, 217)
+points = PackedVector2Array(141, -126, 248, -39)
+texture = ExtResource("1_hdevk")
+texture_mode = 1
+
+[node name="Line2D5" type="Line2D" parent="." unique_id=603258575]
+z_index = -1
+texture_repeat = 2
+material = SubResource("ShaderMaterial_mpxm1")
+position = Vector2(640, 330)
+points = PackedVector2Array(141, -126, 248, -39)
+texture = ExtResource("1_hdevk")
+texture_mode = 1
+
+[node name="Line2D4" type="Line2D" parent="." unique_id=614442688]
+z_index = -1
+texture_repeat = 2
+material = SubResource("ShaderMaterial_mpxm1")
+position = Vector2(154, 217)
+points = PackedVector2Array(389, -15, 486, -15)
+texture = ExtResource("1_hdevk")
+texture_mode = 1
+
+[node name="Camera2D" type="Camera2D" parent="." unique_id=1458169666]
+position = Vector2(681, 272)
+zoom = Vector2(0.3, 0.3)
+
+[node name="Node2D" type="Node2D" parent="." unique_id=840522424]
+z_index = 3
+position = Vector2(-78, 0)
+
+[node name="Water" type="ColorRect" parent="Node2D" unique_id=1226412878]
+z_index = -20
+material = SubResource("ShaderMaterial_0xm2m")
+custom_minimum_size = Vector2(0, 22.97)
+offset_top = 16.0
+offset_right = 142.0
+offset_bottom = 158.0
+
+[node name="Water3" type="ColorRect" parent="Node2D" unique_id=1057274758]
+z_index = -20
+material = SubResource("ShaderMaterial_hdevk")
+custom_minimum_size = Vector2(0, 22.97)
+offset_left = 232.0
+offset_top = 16.0
+offset_right = 374.0
+offset_bottom = 158.0
+
+[node name="Water4" type="ColorRect" parent="Node2D" unique_id=1452633991]
+z_index = -20
+material = SubResource("ShaderMaterial_jh6n0")
+custom_minimum_size = Vector2(0, 22.97)
+offset_left = 479.0
+offset_top = 129.0
+offset_right = 621.0
+offset_bottom = 271.0
+
+[node name="Water5" type="ColorRect" parent="Node2D" unique_id=1104116992]
+z_index = -20
+material = SubResource("ShaderMaterial_qlbry")
+custom_minimum_size = Vector2(0, 22.97)
+offset_left = 718.0
+offset_top = 129.0
+offset_right = 860.0
+offset_bottom = 271.0
+
+[node name="Water7" type="ColorRect" parent="Node2D" unique_id=424454404]
+z_index = -20
+material = SubResource("ShaderMaterial_e4j87")
+custom_minimum_size = Vector2(0, 22.97)
+offset_left = 965.0
+offset_top = 243.0
+offset_right = 1107.0
+offset_bottom = 385.0
+
+[node name="Water8" type="ColorRect" parent="Node2D" unique_id=1455494101]
+z_index = -20
+material = SubResource("ShaderMaterial_u28oa")
+custom_minimum_size = Vector2(0, 22.97)
+offset_left = 1208.0
+offset_top = 158.0
+offset_right = 1517.0
+offset_bottom = 467.0
+
+[node name="Water6" type="ColorRect" parent="Node2D" unique_id=1292709190]
+z_index = -20
+material = SubResource("ShaderMaterial_dc45c")
+custom_minimum_size = Vector2(0, 22.97)
+offset_left = 719.0
+offset_top = 352.0
+offset_right = 861.0
+offset_bottom = 494.0
+
+[node name="Water2" type="ColorRect" parent="Node2D" unique_id=186157872]
+z_index = -20
+material = SubResource("ShaderMaterial_5epci")
+offset_left = 232.0
+offset_top = 238.0
+offset_right = 374.0
+offset_bottom = 380.0
+
+[node name="Label" type="Label" parent="." unique_id=610496782]
+offset_left = -84.0
+offset_top = 167.0
+offset_right = 69.0
+offset_bottom = 238.0
+text = "Scrolling
+3D noise"
+label_settings = SubResource("LabelSettings_g4v7s")
+horizontal_alignment = 1
+
+[node name="Label2" type="Label" parent="." unique_id=1042738167]
+offset_left = 148.0
+offset_top = 168.0
+offset_right = 301.0
+offset_bottom = 213.0
+text = "Shift noise"
+label_settings = SubResource("LabelSettings_g4v7s")
+horizontal_alignment = 1
+
+[node name="Label3" type="Label" parent="." unique_id=1474706244]
+offset_left = 148.0
+offset_top = 387.0
+offset_right = 301.0
+offset_bottom = 432.0
+text = "Gradient"
+label_settings = SubResource("LabelSettings_g4v7s")
+horizontal_alignment = 1
+
+[node name="Label4" type="Label" parent="." unique_id=872126806]
+offset_left = 372.0
+offset_top = 281.0
+offset_right = 571.0
+offset_bottom = 326.0
+text = "Combine"
+label_settings = SubResource("LabelSettings_g4v7s")
+horizontal_alignment = 1
+
+[node name="Label5" type="Label" parent="." unique_id=525251028]
+offset_left = 634.0
+offset_top = 281.0
+offset_right = 787.0
+offset_bottom = 326.0
+text = "Color ramp"
+label_settings = SubResource("LabelSettings_g4v7s")
+horizontal_alignment = 1
+
+[node name="Label6" type="Label" parent="." unique_id=1319205950]
+offset_left = 575.0
+offset_top = 502.0
+offset_right = 856.0
+offset_bottom = 573.0
+text = "Highlights
+(Noise threshold)"
+label_settings = SubResource("LabelSettings_g4v7s")
+horizontal_alignment = 1
+
+[node name="Label7" type="Label" parent="." unique_id=1305679591]
+offset_left = 881.0
+offset_top = 392.0
+offset_right = 1034.0
+offset_bottom = 441.0
+text = "Combine"
+label_settings = SubResource("LabelSettings_g4v7s")
+horizontal_alignment = 1
+
+[node name="Label9" type="Label" parent="." unique_id=645350998]
+offset_left = 966.0
+offset_top = 651.0
+offset_right = 1442.0
+offset_bottom = 700.0
+text = "Original by yolwoocle / No AI used"
+label_settings = SubResource("LabelSettings_dc45c")
+horizontal_alignment = 2
+vertical_alignment = 2
+
+[node name="Label8" type="Label" parent="." unique_id=972459958]
+offset_left = 1118.0
+offset_top = 480.0
+offset_right = 1451.0
+offset_bottom = 625.0
+text = "Add perspective
+and scroll
+
+Done!"
+label_settings = SubResource("LabelSettings_g4v7s")
+horizontal_alignment = 1
