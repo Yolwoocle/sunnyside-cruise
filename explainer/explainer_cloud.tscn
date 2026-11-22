@@ -1,0 +1,3369 @@
+[gd_scene format=3 uid="uid://cm1mahjt2w6xx"]
+
+[ext_resource type="Script" uid="uid://beeaisn2htu3q" path="res://explainer/explainer_cloud.gd" id="1_d2h27"]
+[ext_resource type="Shader" uid="uid://ytikrydpxbci" path="res://explainer/explainer_grid.gdshader" id="1_j4qy6"]
+[ext_resource type="Texture2D" uid="uid://b5mk5kjppoey2" path="res://explainer/grid.png" id="2_ei3w5"]
+[ext_resource type="Shader" uid="uid://ckjjjh7g81bid" path="res://explainer/explainer_line.gdshader" id="3_d2h27"]
+[ext_resource type="Texture2D" uid="uid://vj23q2jxv866" path="res://explainer/dotted_line.png" id="4_b7f7a"]
+[ext_resource type="Shader" uid="uid://dvdtfaw71iwlx" path="res://explainer/explainer_cloud.gdshader" id="5_j4qy6"]
+[ext_resource type="FontFile" uid="uid://bm6vp3fkyvk12" path="res://assets/font.ttf" id="6_sv815"]
+[ext_resource type="Texture2D" uid="uid://dw21tx2yor3ul" path="res://explainer/colorize_24dp_D16D6A_FILL0_wght400_GRAD0_opsz24.png" id="7_ei3w5"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_fxgpb"]
+shader = ExtResource("1_j4qy6")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_mpxm1"]
+shader = ExtResource("3_d2h27")
+
+[sub_resource type="Shader" id="Shader_j4qy6"]
+code = "shader_type canvas_item;
+
+uniform float scroll = 0.0;
+
+uniform vec4 color_cloud : source_color = vec4(1.0);
+uniform vec4 color_shading : source_color = vec4(vec3(0.8), 1.0);
+uniform vec4 color_back : source_color = vec4(vec3(0.7), 1.0);
+uniform vec4 color_sky : source_color = vec4(vec3(0.0, 1.0, 0.8), 1.0);
+
+uniform vec2 uv_stretch = vec2(3.478, 1.0);
+
+uniform int noise_octaves = 3;
+uniform float noise_scale = 0.215;
+uniform float noise_frequency = 3.0;
+uniform float noise_value = -0.52;
+//uniform float noise_threshold = 0.05;
+uniform float noise_threshold = 0.035;
+uniform float noise_y_stretch = 0.405;
+
+uniform float detail_noise_scale = 1.4;
+uniform float detail_noise_weight = 0.115;
+
+uniform int worley_order = 2;
+uniform float worley_scale = 1.675;
+uniform float worley_weight = 0.095;
+
+uniform float cloud_shading_threshold = 0.67;
+uniform vec3 light_direction = vec3(-1.0, 2.16, 1.32);
+
+uniform float overall_time_scale = 1.0;
+uniform float scroll_time_scale = 0.008;
+uniform float detail_scroll_time_scale = 0.03;
+uniform float worley_scroll_time_scale = 0.045;
+uniform float wave_time_scale = 0.004;
+
+uniform float time_offset = 100.0;
+
+// 3D Random function: Returns a random gradient vector for a 3D point
+vec2 random2(vec2 uv) {
+	return vec2(fract(sin(dot(uv.xy,
+		vec2(12.9898,78.233))) * 43758.5453123));
+}
+
+vec3 random3(vec3 uv) {
+	return vec3(fract(sin(dot(uv.xyz,
+		vec3(12.9898,78.233, 324.123213))) * 43758.5453123));
+}
+
+float map(float value, float fromA, float fromB, float toA, float toB) {
+	return toA + ((value - fromA) / (fromB - fromA)) * (toB - toA);
+}
+
+
+
+vec3 perlin_random(vec3 p) {
+    p = vec3(
+        dot(p, vec3(127.1, 311.7, 74.7)),
+        dot(p, vec3(269.5, 183.3, 246.1)),
+        dot(p, vec3(113.5, 271.9, 124.6))
+    );
+    return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+
+float noise(vec3 p) {
+	// https://godotshaders.com/snippet/2d-noise/
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+
+	// Quintic interpolation curve
+	vec3 u = f * f * (3.0 - 2.0 * f);
+
+	// Calculate gradients for the 8 corners of the cube
+	float n000 = dot(perlin_random(i + vec3(0, 0, 0)), f - vec3(0, 0, 0));
+	float n100 = dot(perlin_random(i + vec3(1, 0, 0)), f - vec3(1, 0, 0));
+	float n010 = dot(perlin_random(i + vec3(0, 1, 0)), f - vec3(0, 1, 0));
+	float n110 = dot(perlin_random(i + vec3(1, 1, 0)), f - vec3(1, 1, 0));
+	float n001 = dot(perlin_random(i + vec3(0, 0, 1)), f - vec3(0, 0, 1));
+	float n101 = dot(perlin_random(i + vec3(1, 0, 1)), f - vec3(1, 0, 1));
+	float n011 = dot(perlin_random(i + vec3(0, 1, 1)), f - vec3(0, 1, 1));
+	float n111 = dot(perlin_random(i + vec3(1, 1, 1)), f - vec3(1, 1, 1));
+
+	// Mix the values together (Trilinear interpolation)
+	return mix(
+		mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+		mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
+		u.z
+	) + 0.5;
+}
+
+
+float fbm(vec3 p, int octaves, float amplitude, float frequency, float value) {
+	// https://godotshaders.com/snippet/fractal-brownian-motion-fbm/
+	for(int i = 0; i < octaves; i++) {
+		value += amplitude * noise(frequency * p);
+		amplitude *= 0.5;
+		frequency *= 2.0;
+	}
+
+	return value;
+} 
+
+float worley(vec2 uv, float columns, float rows) {
+	
+	vec2 index_uv = floor(vec2(uv.x * columns, uv.y * rows));
+	vec2 fract_uv = fract(vec2(uv.x * columns, uv.y * rows));
+	
+	float minimum_dist = 1.0;  
+	
+	for (int y= -worley_order; y <= worley_order; y++) {
+		for (int x= -worley_order; x <= worley_order; x++) {
+			vec2 neighbor = vec2(float(x),float(y));
+			vec3 val = random3(vec3(index_uv + neighbor, 0.0));
+			vec2 point = val.xy;
+			float weight = map(val.z, 0.0, 1.0, 1.0, float(worley_order));
+			
+			vec2 diff = neighbor + point - fract_uv;
+			float dist = length(diff) * weight;
+			minimum_dist = min(minimum_dist, dist);
+		}
+	}
+	
+	return minimum_dist;
+}
+
+float cloud(vec2 str_uv, float time_scale) {
+	float amplitude = 0.5;
+	float time = (TIME + time_offset) * overall_time_scale * time_scale;
+	// A tad inneficient since we're using 3D noise
+	float wave_noise = fbm(
+		vec3(
+			str_uv.x * noise_scale + time*scroll_time_scale, 
+			0.5, 
+			time*wave_time_scale
+		),
+		noise_octaves, amplitude, noise_frequency, 0.0//noise_value
+	);
+
+	float detail_noise = fbm(
+		vec3(
+			(str_uv.x+100.0) * detail_noise_scale + time*detail_scroll_time_scale, 
+			(str_uv.y+100.0) * detail_noise_scale, 
+			time*wave_time_scale
+		),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+	
+	float worley_val = worley(
+		vec2(
+			str_uv.x*worley_scale + time*worley_scroll_time_scale, 
+			str_uv.y*worley_scale
+		),
+		10.0, 
+		10.0
+	);
+	detail_noise -= sqrt(worley_val)*worley_weight;
+
+	float output;
+
+	//float height = wave_noise*0.5 + str_uv.y*noise_y_stretch*0.5 + detail_noise*detail_noise_weight;
+	float height = wave_noise * 2.0 - 0.5;
+
+	//if (height > noise_threshold) {
+		//float range = map(height, noise_threshold, 1.0, 0.0, 1.0);
+		//output = range;
+	//} else {
+		//output = -1.0;
+	//}
+
+	return height;
+}
+
+void fragment() {
+	vec2 str_uv = UV * uv_stretch + vec2(scroll, 0.0);
+	float cloud1 = cloud(UV, 1.0);
+	vec4 col;
+	
+	//if (cloud1 < 0.0) {
+		//float cloud2 = cloud(str_uv + vec2(400.0, 0.0), 0.5);
+		//if (cloud2 < 0.0) {
+			//col = color_sky;
+		//} else {
+			//col = color_back;
+		//}
+
+	//} else {
+		//float d = 0.05;
+		//float c_left   = cloud(str_uv + vec2(-d, 0.0), 1.0);
+		//float c_right  = cloud(str_uv + vec2( d, 0.0), 1.0);
+		//float c_up     = cloud(str_uv + vec2(0.0, -d), 1.0);
+		//float c_down   = cloud(str_uv + vec2(0.0,  d), 1.0);
+		
+		//float dx = (c_right - c_left) / (d * 2.0);
+		//float dy = (c_down - c_up) / (d * 2.0);
+		
+		//vec3 normal = normalize(vec3(dx, dy, 1.0));
+		
+		//vec3 light_dir = normalize(light_direction);
+		//float diff = dot(normal, light_dir);
+		
+		if (1.0 - UV.y < cloud1) {
+			col = vec4(1.0, 1.0, 1.0, 1.0);
+		} else {
+			col = vec4(0.0, 0.0, 0.0, 1.0);
+		}
+	//}
+	//col = vec4(vec3(range * 10.0), 1.0);
+	COLOR = col;
+	// vec4(vec3(color1), 1.0);
+}"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ei3w5"]
+shader = SubResource("Shader_j4qy6")
+shader_parameter/scroll = 0.0
+shader_parameter/color_cloud = Color(0.8627451, 1, 0.972549, 1)
+shader_parameter/color_shading = Color(0.6509804, 0.9490196, 0.94509804, 1)
+shader_parameter/color_back = Color(0.3254902, 0.7372549, 0.8745098, 1)
+shader_parameter/color_sky = Color(0.29411766, 0.8, 0.9490196, 1)
+shader_parameter/uv_stretch = Vector2(1, 1)
+shader_parameter/noise_octaves = 3
+shader_parameter/noise_scale = 0.215
+shader_parameter/noise_frequency = 3.0
+shader_parameter/noise_value = -0.52
+shader_parameter/noise_threshold = 0.035
+shader_parameter/noise_y_stretch = 0.405
+shader_parameter/detail_noise_scale = 1.4
+shader_parameter/detail_noise_weight = 0.115
+shader_parameter/worley_order = 2
+shader_parameter/worley_scale = 1.675
+shader_parameter/worley_weight = 0.095
+shader_parameter/cloud_shading_threshold = 0.67
+shader_parameter/light_direction = Vector3(-1, 2.16, 1.32)
+shader_parameter/overall_time_scale = 2.0
+shader_parameter/scroll_time_scale = 0.008
+shader_parameter/detail_scroll_time_scale = 0.03
+shader_parameter/worley_scroll_time_scale = 0.045
+shader_parameter/wave_time_scale = 0.004
+shader_parameter/time_offset = 100.0
+
+[sub_resource type="Shader" id="Shader_d2h27"]
+code = "shader_type canvas_item;
+
+uniform float scroll = 0.0;
+
+uniform vec4 color_cloud : source_color = vec4(1.0);
+uniform vec4 color_shading : source_color = vec4(vec3(0.8), 1.0);
+uniform vec4 color_back : source_color = vec4(vec3(0.7), 1.0);
+uniform vec4 color_sky : source_color = vec4(vec3(0.0, 1.0, 0.8), 1.0);
+
+uniform vec2 uv_stretch = vec2(3.478, 1.0);
+
+uniform int noise_octaves = 3;
+uniform float noise_scale = 0.215;
+uniform float noise_frequency = 3.0;
+uniform float noise_value = -0.52;
+//uniform float noise_threshold = 0.05;
+uniform float noise_threshold = 0.035;
+uniform float noise_y_stretch = 0.405;
+
+uniform float detail_noise_scale = 1.4;
+uniform float detail_noise_weight = 0.115;
+
+uniform int worley_order = 2;
+uniform float worley_scale = 1.675;
+uniform float worley_weight = 0.095;
+
+uniform float cloud_shading_threshold = 0.67;
+uniform vec3 light_direction = vec3(-1.0, 2.16, 1.32);
+
+uniform float overall_time_scale = 1.0;
+uniform float scroll_time_scale = 0.008;
+uniform float detail_scroll_time_scale = 0.03;
+uniform float worley_scroll_time_scale = 0.045;
+uniform float wave_time_scale = 0.004;
+
+uniform float time_offset = 100.0;
+
+// 3D Random function: Returns a random gradient vector for a 3D point
+vec2 random2(vec2 uv) {
+	return vec2(fract(sin(dot(uv.xy,
+		vec2(12.9898,78.233))) * 43758.5453123));
+}
+
+vec3 random3(vec3 uv) {
+	return vec3(fract(sin(dot(uv.xyz,
+		vec3(12.9898,78.233, 324.123213))) * 43758.5453123));
+}
+
+float map(float value, float fromA, float fromB, float toA, float toB) {
+	return toA + ((value - fromA) / (fromB - fromA)) * (toB - toA);
+}
+
+
+
+vec3 perlin_random(vec3 p) {
+    p = vec3(
+        dot(p, vec3(127.1, 311.7, 74.7)),
+        dot(p, vec3(269.5, 183.3, 246.1)),
+        dot(p, vec3(113.5, 271.9, 124.6))
+    );
+    return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+
+float noise(vec3 p) {
+	// https://godotshaders.com/snippet/2d-noise/
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+
+	// Quintic interpolation curve
+	vec3 u = f * f * (3.0 - 2.0 * f);
+
+	// Calculate gradients for the 8 corners of the cube
+	float n000 = dot(perlin_random(i + vec3(0, 0, 0)), f - vec3(0, 0, 0));
+	float n100 = dot(perlin_random(i + vec3(1, 0, 0)), f - vec3(1, 0, 0));
+	float n010 = dot(perlin_random(i + vec3(0, 1, 0)), f - vec3(0, 1, 0));
+	float n110 = dot(perlin_random(i + vec3(1, 1, 0)), f - vec3(1, 1, 0));
+	float n001 = dot(perlin_random(i + vec3(0, 0, 1)), f - vec3(0, 0, 1));
+	float n101 = dot(perlin_random(i + vec3(1, 0, 1)), f - vec3(1, 0, 1));
+	float n011 = dot(perlin_random(i + vec3(0, 1, 1)), f - vec3(0, 1, 1));
+	float n111 = dot(perlin_random(i + vec3(1, 1, 1)), f - vec3(1, 1, 1));
+
+	// Mix the values together (Trilinear interpolation)
+	return mix(
+		mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+		mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
+		u.z
+	) + 0.5;
+}
+
+
+float fbm(vec3 p, int octaves, float amplitude, float frequency, float value) {
+	// https://godotshaders.com/snippet/fractal-brownian-motion-fbm/
+	for(int i = 0; i < octaves; i++) {
+		value += amplitude * noise(frequency * p);
+		amplitude *= 0.5;
+		frequency *= 2.0;
+	}
+
+	return value;
+} 
+
+float worley(vec2 uv, float columns, float rows) {
+	
+	vec2 index_uv = floor(vec2(uv.x * columns, uv.y * rows));
+	vec2 fract_uv = fract(vec2(uv.x * columns, uv.y * rows));
+	
+	float minimum_dist = 1.0;  
+	
+	for (int y= -worley_order; y <= worley_order; y++) {
+		for (int x= -worley_order; x <= worley_order; x++) {
+			vec2 neighbor = vec2(float(x),float(y));
+			vec3 val = random3(vec3(index_uv + neighbor, 0.0));
+			vec2 point = val.xy;
+			float weight = map(val.z, 0.0, 1.0, 1.0, float(worley_order));
+			
+			vec2 diff = neighbor + point - fract_uv;
+			float dist = length(diff) * weight;
+			minimum_dist = min(minimum_dist, dist);
+		}
+	}
+	
+	return minimum_dist;
+}
+
+float cloud(vec2 str_uv, float time_scale) {
+	float amplitude = 0.5;
+	float time = (TIME + time_offset) * overall_time_scale * time_scale;
+	// A tad inneficient since we're using 3D noise
+	//float wave_noise = fbm(
+		//vec3(
+			//str_uv.x * noise_scale + time*scroll_time_scale, 
+			//0.5, 
+			//time*wave_time_scale
+		//),
+		//noise_octaves, amplitude, noise_frequency, 0.0//noise_value
+	//);
+
+	float detail_noise = fbm(
+		vec3(
+			(str_uv.x+100.0) * detail_noise_scale + time*detail_scroll_time_scale, 
+			(str_uv.y+100.0) * detail_noise_scale, 
+			time*wave_time_scale
+		),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+	
+	float worley_val = worley(
+		vec2(
+			str_uv.x*worley_scale + time*worley_scroll_time_scale, 
+			str_uv.y*worley_scale
+		),
+		10.0, 
+		10.0
+	);
+	//detail_noise -= sqrt(worley_val)*worley_weight;
+
+	float output;
+
+	//float height = wave_noise*0.5 + str_uv.y*noise_y_stretch*0.5 + detail_noise*detail_noise_weight;
+	float height = detail_noise;
+
+	//if (height > noise_threshold) {
+		//float range = map(height, noise_threshold, 1.0, 0.0, 1.0);
+		//output = range;
+	//} else {
+		//output = -1.0;
+	//}
+
+	return height;
+}
+
+void fragment() {
+	vec2 str_uv = UV * uv_stretch + vec2(scroll, 0.0);
+	float cloud1 = cloud(str_uv, 1.0);
+	vec4 col;
+	
+	//if (cloud1 < 0.0) {
+		//float cloud2 = cloud(str_uv + vec2(400.0, 0.0), 0.5);
+		//if (cloud2 < 0.0) {
+			//col = color_sky;
+		//} else {
+			//col = color_back;
+		//}
+
+	//} else {
+		//float d = 0.05;
+		//float c_left   = cloud(str_uv + vec2(-d, 0.0), 1.0);
+		//float c_right  = cloud(str_uv + vec2( d, 0.0), 1.0);
+		//float c_up     = cloud(str_uv + vec2(0.0, -d), 1.0);
+		//float c_down   = cloud(str_uv + vec2(0.0,  d), 1.0);
+		
+		//float dx = (c_right - c_left) / (d * 2.0);
+		//float dy = (c_down - c_up) / (d * 2.0);
+		
+		//vec3 normal = normalize(vec3(dx, dy, 1.0));
+		
+		//vec3 light_dir = normalize(light_direction);
+		//float diff = dot(normal, light_dir);
+		
+		if (1.0 - UV.y < cloud1) {
+			col = vec4(1.0, 1.0, 1.0, 1.0);
+		} else {
+			col = vec4(0.0, 0.0, 0.0, 1.0);
+		}
+	//}
+	//col = vec4(vec3(range * 10.0), 1.0);
+	//COLOR = col;
+	COLOR = vec4(vec3(cloud1 + 0.5), 1.0);
+}"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_b7f7a"]
+shader = SubResource("Shader_d2h27")
+shader_parameter/scroll = 0.0
+shader_parameter/color_cloud = Color(0.8627451, 1, 0.972549, 1)
+shader_parameter/color_shading = Color(0.6509804, 0.9490196, 0.94509804, 1)
+shader_parameter/color_back = Color(0.3254902, 0.7372549, 0.8745098, 1)
+shader_parameter/color_sky = Color(0.29411766, 0.8, 0.9490196, 1)
+shader_parameter/uv_stretch = Vector2(1, 1)
+shader_parameter/noise_octaves = 3
+shader_parameter/noise_scale = 0.215
+shader_parameter/noise_frequency = 3.0
+shader_parameter/noise_value = -0.52
+shader_parameter/noise_threshold = 0.035
+shader_parameter/noise_y_stretch = 0.405
+shader_parameter/detail_noise_scale = 1.4
+shader_parameter/detail_noise_weight = 0.115
+shader_parameter/worley_order = 2
+shader_parameter/worley_scale = 1.675
+shader_parameter/worley_weight = 0.095
+shader_parameter/cloud_shading_threshold = 0.67
+shader_parameter/light_direction = Vector3(-1, 2.16, 1.32)
+shader_parameter/overall_time_scale = 2.0
+shader_parameter/scroll_time_scale = 0.008
+shader_parameter/detail_scroll_time_scale = 0.03
+shader_parameter/worley_scroll_time_scale = 0.045
+shader_parameter/wave_time_scale = 0.004
+shader_parameter/time_offset = 100.0
+
+[sub_resource type="Shader" id="Shader_b7f7a"]
+code = "shader_type canvas_item;
+
+uniform float scroll = 0.0;
+
+uniform vec4 color_cloud : source_color = vec4(1.0);
+uniform vec4 color_shading : source_color = vec4(vec3(0.8), 1.0);
+uniform vec4 color_back : source_color = vec4(vec3(0.7), 1.0);
+uniform vec4 color_sky : source_color = vec4(vec3(0.0, 1.0, 0.8), 1.0);
+
+uniform vec2 uv_stretch = vec2(3.478, 1.0);
+
+uniform int noise_octaves = 3;
+uniform float noise_scale = 0.215;
+uniform float noise_frequency = 3.0;
+uniform float noise_value = -0.52;
+//uniform float noise_threshold = 0.05;
+uniform float noise_threshold = 0.035;
+uniform float noise_y_stretch = 0.405;
+
+uniform float detail_noise_scale = 1.4;
+uniform float detail_noise_weight = 0.115;
+
+uniform int worley_order = 2;
+uniform float worley_scale = 1.675;
+uniform float worley_weight = 0.095;
+
+uniform float cloud_shading_threshold = 0.67;
+uniform vec3 light_direction = vec3(-1.0, 2.16, 1.32);
+
+uniform float overall_time_scale = 1.0;
+uniform float scroll_time_scale = 0.008;
+uniform float detail_scroll_time_scale = 0.03;
+uniform float worley_scroll_time_scale = 0.045;
+uniform float wave_time_scale = 0.004;
+
+uniform float time_offset = 100.0;
+
+// 3D Random function: Returns a random gradient vector for a 3D point
+vec2 random2(vec2 uv) {
+	return vec2(fract(sin(dot(uv.xy,
+		vec2(12.9898,78.233))) * 43758.5453123));
+}
+
+vec3 random3(vec3 uv) {
+	return vec3(fract(sin(dot(uv.xyz,
+		vec3(12.9898,78.233, 324.123213))) * 43758.5453123));
+}
+
+float map(float value, float fromA, float fromB, float toA, float toB) {
+	return toA + ((value - fromA) / (fromB - fromA)) * (toB - toA);
+}
+
+
+
+vec3 perlin_random(vec3 p) {
+    p = vec3(
+        dot(p, vec3(127.1, 311.7, 74.7)),
+        dot(p, vec3(269.5, 183.3, 246.1)),
+        dot(p, vec3(113.5, 271.9, 124.6))
+    );
+    return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+
+float noise(vec3 p) {
+	// https://godotshaders.com/snippet/2d-noise/
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+
+	// Quintic interpolation curve
+	vec3 u = f * f * (3.0 - 2.0 * f);
+
+	// Calculate gradients for the 8 corners of the cube
+	float n000 = dot(perlin_random(i + vec3(0, 0, 0)), f - vec3(0, 0, 0));
+	float n100 = dot(perlin_random(i + vec3(1, 0, 0)), f - vec3(1, 0, 0));
+	float n010 = dot(perlin_random(i + vec3(0, 1, 0)), f - vec3(0, 1, 0));
+	float n110 = dot(perlin_random(i + vec3(1, 1, 0)), f - vec3(1, 1, 0));
+	float n001 = dot(perlin_random(i + vec3(0, 0, 1)), f - vec3(0, 0, 1));
+	float n101 = dot(perlin_random(i + vec3(1, 0, 1)), f - vec3(1, 0, 1));
+	float n011 = dot(perlin_random(i + vec3(0, 1, 1)), f - vec3(0, 1, 1));
+	float n111 = dot(perlin_random(i + vec3(1, 1, 1)), f - vec3(1, 1, 1));
+
+	// Mix the values together (Trilinear interpolation)
+	return mix(
+		mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+		mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
+		u.z
+	) + 0.5;
+}
+
+
+float fbm(vec3 p, int octaves, float amplitude, float frequency, float value) {
+	// https://godotshaders.com/snippet/fractal-brownian-motion-fbm/
+	for(int i = 0; i < octaves; i++) {
+		value += amplitude * noise(frequency * p);
+		amplitude *= 0.5;
+		frequency *= 2.0;
+	}
+
+	return value;
+} 
+
+float worley(vec2 uv, float columns, float rows) {
+	
+	vec2 index_uv = floor(vec2(uv.x * columns, uv.y * rows));
+	vec2 fract_uv = fract(vec2(uv.x * columns, uv.y * rows));
+	
+	float minimum_dist = 1.0;  
+	
+	for (int y= -worley_order; y <= worley_order; y++) {
+		for (int x= -worley_order; x <= worley_order; x++) {
+			vec2 neighbor = vec2(float(x),float(y));
+			vec3 val = random3(vec3(index_uv + neighbor, 0.0));
+			vec2 point = val.xy;
+			float weight = map(val.z, 0.0, 1.0, 1.0, float(worley_order));
+			
+			vec2 diff = neighbor + point - fract_uv;
+			float dist = length(diff) * weight;
+			minimum_dist = min(minimum_dist, dist);
+		}
+	}
+	
+	return minimum_dist;
+}
+
+float cloud(vec2 str_uv, float time_scale) {
+	float amplitude = 0.5;
+	float time = (TIME + time_offset) * overall_time_scale * time_scale;
+	// A tad inneficient since we're using 3D noise
+	float wave_noise = fbm(
+		vec3(
+			str_uv.x * noise_scale + time*scroll_time_scale, 
+			0.5, 
+			time*wave_time_scale
+		),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+
+	float detail_noise = fbm(
+		vec3(
+			(str_uv.x+100.0) * detail_noise_scale + time*detail_scroll_time_scale, 
+			(str_uv.y+100.0) * detail_noise_scale, 
+			time*wave_time_scale
+		),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+	
+	float worley_val = worley(
+		vec2(
+			str_uv.x*worley_scale + time*worley_scroll_time_scale, 
+			str_uv.y*worley_scale
+		),
+		10.0, 
+		10.0
+	);
+	detail_noise -= sqrt(worley_val)*worley_weight;
+
+	float output;
+
+	float height = wave_noise*0.5 + str_uv.y*noise_y_stretch*0.5 + detail_noise*detail_noise_weight;
+
+	if (height > noise_threshold) {
+		float range = map(height, noise_threshold, 1.0, 0.0, 1.0);
+		output = range;
+	} else {
+		output = -1.0;
+	}
+
+	return output;
+}
+
+void fragment() {
+	vec2 str_uv = UV * uv_stretch + vec2(scroll, 0.0);
+	float cloud1 = cloud(str_uv, 1.0);
+	vec4 col;
+	
+	if (cloud1 < 0.0) {
+		//float cloud2 = cloud(str_uv + vec2(400.0, 0.0), 0.5);
+		//if (cloud2 < 0.0) {
+			//col = color_sky;
+		//} else {
+			//col = color_back;
+		//}
+		col = vec4(0.0,0.0,0.0,1.0);
+
+	} else {
+		//float d = 0.05;
+		//float c_left   = cloud(str_uv + vec2(-d, 0.0), 1.0);
+		//float c_right  = cloud(str_uv + vec2( d, 0.0), 1.0);
+		//float c_up     = cloud(str_uv + vec2(0.0, -d), 1.0);
+		//float c_down   = cloud(str_uv + vec2(0.0,  d), 1.0);
+		//
+		//float dx = (c_right - c_left) / (d * 2.0);
+		//float dy = (c_down - c_up) / (d * 2.0);
+		//
+		//vec3 normal = normalize(vec3(dx, dy, 1.0));
+		//
+		//vec3 light_dir = normalize(light_direction);
+		//float diff = dot(normal, light_dir);
+		float diff = cloud1;
+		
+		if (diff < cloud_shading_threshold) {
+			col = vec4(1.0);
+		} else {
+			col = vec4(0.0, 0.0, 0.0, 1.0);
+		}
+	}
+	//col = vec4(vec3(range * 10.0), 1.0);
+	COLOR = col;
+	// vec4(vec3(color1), 1.0);
+}"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_hqmtv"]
+shader = SubResource("Shader_b7f7a")
+shader_parameter/scroll = 0.0
+shader_parameter/color_cloud = Color(0.8627451, 1, 0.972549, 1)
+shader_parameter/color_shading = Color(0.6509804, 0.9490196, 0.94509804, 1)
+shader_parameter/color_back = Color(0.3254902, 0.7372549, 0.8745098, 1)
+shader_parameter/color_sky = Color(0.29411766, 0.8, 0.9490196, 1)
+shader_parameter/uv_stretch = Vector2(1, 1)
+shader_parameter/noise_octaves = 3
+shader_parameter/noise_scale = 0.215
+shader_parameter/noise_frequency = 3.0
+shader_parameter/noise_value = -0.52
+shader_parameter/noise_threshold = 0.035
+shader_parameter/noise_y_stretch = 0.405
+shader_parameter/detail_noise_scale = 1.4
+shader_parameter/detail_noise_weight = 0.115
+shader_parameter/worley_order = 2
+shader_parameter/worley_scale = 1.675
+shader_parameter/worley_weight = 0.095
+shader_parameter/cloud_shading_threshold = 0.67
+shader_parameter/light_direction = Vector3(-1, 2.16, 1.32)
+shader_parameter/overall_time_scale = 2.0
+shader_parameter/scroll_time_scale = 0.008
+shader_parameter/detail_scroll_time_scale = 0.03
+shader_parameter/worley_scroll_time_scale = 0.045
+shader_parameter/wave_time_scale = 0.004
+shader_parameter/time_offset = 100.0
+
+[sub_resource type="Shader" id="Shader_e4m8i"]
+code = "shader_type canvas_item;
+
+uniform float scroll = 0.0;
+
+uniform vec4 color_cloud : source_color = vec4(1.0);
+uniform vec4 color_shading : source_color = vec4(vec3(0.8), 1.0);
+uniform vec4 color_back : source_color = vec4(vec3(0.7), 1.0);
+uniform vec4 color_sky : source_color = vec4(vec3(0.0, 1.0, 0.8), 1.0);
+
+uniform vec2 uv_stretch = vec2(3.478, 1.0);
+
+uniform int noise_octaves = 3;
+uniform float noise_scale = 0.215;
+uniform float noise_frequency = 3.0;
+uniform float noise_value = -0.52;
+//uniform float noise_threshold = 0.05;
+uniform float noise_threshold = 0.035;
+uniform float noise_y_stretch = 0.405;
+
+uniform float detail_noise_scale = 1.4;
+uniform float detail_noise_weight = 0.115;
+
+uniform int worley_order = 2;
+uniform float worley_scale = 1.675;
+uniform float worley_weight = 0.095;
+
+uniform float cloud_shading_threshold = 0.67;
+uniform vec3 light_direction = vec3(-1.0, 2.16, 1.32);
+
+uniform float overall_time_scale = 1.0;
+uniform float scroll_time_scale = 0.008;
+uniform float detail_scroll_time_scale = 0.03;
+uniform float worley_scroll_time_scale = 0.045;
+uniform float wave_time_scale = 0.004;
+
+uniform float time_offset = 100.0;
+
+// 3D Random function: Returns a random gradient vector for a 3D point
+vec2 random2(vec2 uv) {
+	return vec2(fract(sin(dot(uv.xy,
+		vec2(12.9898,78.233))) * 43758.5453123));
+}
+
+vec3 random3(vec3 uv) {
+	return vec3(fract(sin(dot(uv.xyz,
+		vec3(12.9898,78.233, 324.123213))) * 43758.5453123));
+}
+
+float map(float value, float fromA, float fromB, float toA, float toB) {
+	return toA + ((value - fromA) / (fromB - fromA)) * (toB - toA);
+}
+
+
+
+vec3 perlin_random(vec3 p) {
+    p = vec3(
+        dot(p, vec3(127.1, 311.7, 74.7)),
+        dot(p, vec3(269.5, 183.3, 246.1)),
+        dot(p, vec3(113.5, 271.9, 124.6))
+    );
+    return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+
+float noise(vec3 p) {
+	// https://godotshaders.com/snippet/2d-noise/
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+
+	// Quintic interpolation curve
+	vec3 u = f * f * (3.0 - 2.0 * f);
+
+	// Calculate gradients for the 8 corners of the cube
+	float n000 = dot(perlin_random(i + vec3(0, 0, 0)), f - vec3(0, 0, 0));
+	float n100 = dot(perlin_random(i + vec3(1, 0, 0)), f - vec3(1, 0, 0));
+	float n010 = dot(perlin_random(i + vec3(0, 1, 0)), f - vec3(0, 1, 0));
+	float n110 = dot(perlin_random(i + vec3(1, 1, 0)), f - vec3(1, 1, 0));
+	float n001 = dot(perlin_random(i + vec3(0, 0, 1)), f - vec3(0, 0, 1));
+	float n101 = dot(perlin_random(i + vec3(1, 0, 1)), f - vec3(1, 0, 1));
+	float n011 = dot(perlin_random(i + vec3(0, 1, 1)), f - vec3(0, 1, 1));
+	float n111 = dot(perlin_random(i + vec3(1, 1, 1)), f - vec3(1, 1, 1));
+
+	// Mix the values together (Trilinear interpolation)
+	return mix(
+		mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+		mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
+		u.z
+	) + 0.5;
+}
+
+
+float fbm(vec3 p, int octaves, float amplitude, float frequency, float value) {
+	// https://godotshaders.com/snippet/fractal-brownian-motion-fbm/
+	for(int i = 0; i < octaves; i++) {
+		value += amplitude * noise(frequency * p);
+		amplitude *= 0.5;
+		frequency *= 2.0;
+	}
+
+	return value;
+} 
+
+float worley(vec2 uv, float columns, float rows) {
+	
+	vec2 index_uv = floor(vec2(uv.x * columns, uv.y * rows));
+	vec2 fract_uv = fract(vec2(uv.x * columns, uv.y * rows));
+	
+	float minimum_dist = 1.0;  
+	
+	for (int y= -worley_order; y <= worley_order; y++) {
+		for (int x= -worley_order; x <= worley_order; x++) {
+			vec2 neighbor = vec2(float(x),float(y));
+			vec3 val = random3(vec3(index_uv + neighbor, 0.0));
+			vec2 point = val.xy;
+			float weight = map(val.z, 0.0, 1.0, 1.0, float(worley_order));
+			
+			vec2 diff = neighbor + point - fract_uv;
+			float dist = length(diff) * weight;
+			minimum_dist = min(minimum_dist, dist);
+		}
+	}
+	
+	return minimum_dist;
+}
+
+float cloud(vec2 str_uv, float time_scale) {
+	float amplitude = 0.5;
+	float time = (TIME + time_offset) * overall_time_scale * time_scale;
+	// A tad inneficient since we're using 3D noise
+	float wave_noise = fbm(
+		vec3(
+			str_uv.x * noise_scale + time*scroll_time_scale, 
+			0.5, 
+			time*wave_time_scale
+		),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+
+	float detail_noise = fbm(
+		vec3(
+			(str_uv.x+100.0) * detail_noise_scale + time*detail_scroll_time_scale, 
+			(str_uv.y+100.0) * detail_noise_scale, 
+			time*wave_time_scale
+		),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+	
+	float worley_val = worley(
+		vec2(
+			str_uv.x*worley_scale + time*worley_scroll_time_scale, 
+			str_uv.y*worley_scale
+		),
+		10.0, 
+		10.0
+	);
+	detail_noise -= sqrt(worley_val)*worley_weight;
+
+	float output;
+
+	float height = wave_noise*0.5 + str_uv.y*noise_y_stretch*0.5 + detail_noise*detail_noise_weight;
+
+	if (height > noise_threshold) {
+		float range = map(height, noise_threshold, 1.0, 0.0, 1.0);
+		output = range;
+	} else {
+		output = -1.0;
+	}
+
+	return output;
+}
+
+void fragment() {
+	vec2 str_uv = UV * uv_stretch + vec2(scroll, 0.0);
+	float cloud1 = cloud(str_uv, 1.0);
+	vec4 col;
+	
+	if (cloud1 < 0.0) {
+		//float cloud2 = cloud(str_uv + vec2(400.0, 0.0), 0.5);
+		//if (cloud2 < 0.0) {
+			//col = color_sky;
+		//} else {
+			//col = color_back;
+		//}
+		col = vec4(0.0,0.0,0.0,1.0);
+
+	} else {
+		float d = 0.05;
+		float c_left   = cloud(str_uv + vec2(-d, 0.0), 1.0);
+		float c_right  = cloud(str_uv + vec2( d, 0.0), 1.0);
+		float c_up     = cloud(str_uv + vec2(0.0, -d), 1.0);
+		float c_down   = cloud(str_uv + vec2(0.0,  d), 1.0);
+		
+		float dx = (c_right - c_left) / (d * 2.0);
+		float dy = (c_down - c_up) / (d * 2.0);
+		
+		vec3 normal = normalize(vec3(dx, dy, 1.0));
+		
+		vec3 light_dir = normalize(light_direction);
+		float diff = dot(normal, light_dir);
+		
+		if (diff < cloud_shading_threshold) {
+			col = color_shading;
+		} else {
+			col = color_cloud;
+		}
+	}
+	//col = vec4(vec3(range * 10.0), 1.0);
+	COLOR = col;
+	// vec4(vec3(color1), 1.0);
+}"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_iql74"]
+shader = SubResource("Shader_e4m8i")
+shader_parameter/scroll = 0.0
+shader_parameter/color_cloud = Color(1, 1, 1, 1)
+shader_parameter/color_shading = Color(0.78, 0.78, 0.78, 1)
+shader_parameter/color_back = Color(0.3254902, 0.7372549, 0.8745098, 1)
+shader_parameter/color_sky = Color(0.29411766, 0.8, 0.9490196, 1)
+shader_parameter/uv_stretch = Vector2(1, 1)
+shader_parameter/noise_octaves = 3
+shader_parameter/noise_scale = 0.215
+shader_parameter/noise_frequency = 3.0
+shader_parameter/noise_value = -0.52
+shader_parameter/noise_threshold = 0.035
+shader_parameter/noise_y_stretch = 0.405
+shader_parameter/detail_noise_scale = 1.4
+shader_parameter/detail_noise_weight = 0.115
+shader_parameter/worley_order = 2
+shader_parameter/worley_scale = 1.675
+shader_parameter/worley_weight = 0.095
+shader_parameter/cloud_shading_threshold = 0.67
+shader_parameter/light_direction = Vector3(-1, 2.16, 1.32)
+shader_parameter/overall_time_scale = 2.0
+shader_parameter/scroll_time_scale = 0.008
+shader_parameter/detail_scroll_time_scale = 0.03
+shader_parameter/worley_scroll_time_scale = 0.045
+shader_parameter/wave_time_scale = 0.004
+shader_parameter/time_offset = 100.0
+
+[sub_resource type="Shader" id="Shader_iql74"]
+code = "shader_type canvas_item;
+
+uniform float scroll = 0.0;
+
+uniform vec4 color_cloud : source_color = vec4(1.0);
+uniform vec4 color_shading : source_color = vec4(vec3(0.8), 1.0);
+uniform vec4 color_back : source_color = vec4(vec3(0.7), 1.0);
+uniform vec4 color_sky : source_color = vec4(vec3(0.0, 1.0, 0.8), 1.0);
+
+uniform vec2 uv_stretch = vec2(3.478, 1.0);
+
+uniform int noise_octaves = 3;
+uniform float noise_scale = 0.215;
+uniform float noise_frequency = 3.0;
+uniform float noise_value = -0.52;
+//uniform float noise_threshold = 0.05;
+uniform float noise_threshold = 0.035;
+uniform float noise_y_stretch = 0.405;
+
+uniform float detail_noise_scale = 1.4;
+uniform float detail_noise_weight = 0.115;
+
+uniform int worley_order = 2;
+uniform float worley_scale = 1.675;
+uniform float worley_weight = 0.095;
+
+uniform float cloud_shading_threshold = 0.67;
+uniform vec3 light_direction = vec3(-1.0, 2.16, 1.32);
+
+uniform float overall_time_scale = 1.0;
+uniform float scroll_time_scale = 0.008;
+uniform float detail_scroll_time_scale = 0.03;
+uniform float worley_scroll_time_scale = 0.045;
+uniform float wave_time_scale = 0.004;
+
+uniform float time_offset = 100.0;
+
+// 3D Random function: Returns a random gradient vector for a 3D point
+vec2 random2(vec2 uv) {
+	return vec2(fract(sin(dot(uv.xy,
+		vec2(12.9898,78.233))) * 43758.5453123));
+}
+
+vec3 random3(vec3 uv) {
+	return vec3(fract(sin(dot(uv.xyz,
+		vec3(12.9898,78.233, 324.123213))) * 43758.5453123));
+}
+
+float map(float value, float fromA, float fromB, float toA, float toB) {
+	return toA + ((value - fromA) / (fromB - fromA)) * (toB - toA);
+}
+
+
+
+vec3 perlin_random(vec3 p) {
+    p = vec3(
+        dot(p, vec3(127.1, 311.7, 74.7)),
+        dot(p, vec3(269.5, 183.3, 246.1)),
+        dot(p, vec3(113.5, 271.9, 124.6))
+    );
+    return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+
+float noise(vec3 p) {
+	// https://godotshaders.com/snippet/2d-noise/
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+
+	// Quintic interpolation curve
+	vec3 u = f * f * (3.0 - 2.0 * f);
+
+	// Calculate gradients for the 8 corners of the cube
+	float n000 = dot(perlin_random(i + vec3(0, 0, 0)), f - vec3(0, 0, 0));
+	float n100 = dot(perlin_random(i + vec3(1, 0, 0)), f - vec3(1, 0, 0));
+	float n010 = dot(perlin_random(i + vec3(0, 1, 0)), f - vec3(0, 1, 0));
+	float n110 = dot(perlin_random(i + vec3(1, 1, 0)), f - vec3(1, 1, 0));
+	float n001 = dot(perlin_random(i + vec3(0, 0, 1)), f - vec3(0, 0, 1));
+	float n101 = dot(perlin_random(i + vec3(1, 0, 1)), f - vec3(1, 0, 1));
+	float n011 = dot(perlin_random(i + vec3(0, 1, 1)), f - vec3(0, 1, 1));
+	float n111 = dot(perlin_random(i + vec3(1, 1, 1)), f - vec3(1, 1, 1));
+
+	// Mix the values together (Trilinear interpolation)
+	return mix(
+		mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+		mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
+		u.z
+	) + 0.5;
+}
+
+
+float fbm(vec3 p, int octaves, float amplitude, float frequency, float value) {
+	// https://godotshaders.com/snippet/fractal-brownian-motion-fbm/
+	for(int i = 0; i < octaves; i++) {
+		value += amplitude * noise(frequency * p);
+		amplitude *= 0.5;
+		frequency *= 2.0;
+	}
+
+	return value;
+} 
+
+float worley(vec2 uv, float columns, float rows) {
+	
+	vec2 index_uv = floor(vec2(uv.x * columns, uv.y * rows));
+	vec2 fract_uv = fract(vec2(uv.x * columns, uv.y * rows));
+	
+	float minimum_dist = 1.0;  
+	
+	for (int y= -worley_order; y <= worley_order; y++) {
+		for (int x= -worley_order; x <= worley_order; x++) {
+			vec2 neighbor = vec2(float(x),float(y));
+			vec3 val = random3(vec3(index_uv + neighbor, 0.0));
+			vec2 point = val.xy;
+			float weight = map(val.z, 0.0, 1.0, 1.0, float(worley_order));
+			
+			vec2 diff = neighbor + point - fract_uv;
+			float dist = length(diff) * weight;
+			minimum_dist = min(minimum_dist, dist);
+		}
+	}
+	
+	return minimum_dist;
+}
+
+float cloud(vec2 str_uv, float time_scale) {
+	float amplitude = 0.5;
+	float time = (TIME + time_offset) * overall_time_scale * time_scale;
+	// A tad inneficient since we're using 3D noise
+	float wave_noise = fbm(
+		vec3(
+			str_uv.x * noise_scale + time*scroll_time_scale, 
+			0.5, 
+			time*wave_time_scale
+		),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+
+	float detail_noise = fbm(
+		vec3(
+			(str_uv.x+100.0) * detail_noise_scale + time*detail_scroll_time_scale, 
+			(str_uv.y+100.0) * detail_noise_scale, 
+			time*wave_time_scale
+		),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+	
+	float worley_val = worley(
+		vec2(
+			str_uv.x*worley_scale + time*worley_scroll_time_scale, 
+			str_uv.y*worley_scale
+		),
+		10.0, 
+		10.0
+	);
+	detail_noise -= sqrt(worley_val)*worley_weight;
+
+	float output;
+
+	float height = wave_noise*0.5 + str_uv.y*noise_y_stretch*0.5 + detail_noise*detail_noise_weight;
+
+	if (height > noise_threshold) {
+		float range = map(height, noise_threshold, 1.0, 0.0, 1.0);
+		output = range;
+	} else {
+		output = -1.0;
+	}
+
+	return output;
+}
+
+void fragment() {
+	vec2 str_uv = UV * uv_stretch + vec2(scroll, 0.0);
+	float cloud1 = cloud(str_uv, 1.0);
+	vec4 col;
+	
+	if (cloud1 < 0.0) {
+		float cloud2 = cloud(str_uv + vec2(400.0, 0.0), 0.5);
+		if (cloud2 < 0.0) {
+			col = color_sky;
+		} else {
+			col = color_back;
+		}
+
+	} else {
+		float d = 0.05;
+		float c_left   = cloud(str_uv + vec2(-d, 0.0), 1.0);
+		float c_right  = cloud(str_uv + vec2( d, 0.0), 1.0);
+		float c_up     = cloud(str_uv + vec2(0.0, -d), 1.0);
+		float c_down   = cloud(str_uv + vec2(0.0,  d), 1.0);
+		
+		float dx = (c_right - c_left) / (d * 2.0);
+		float dy = (c_down - c_up) / (d * 2.0);
+		
+		vec3 normal = normalize(vec3(dx, dy, 1.0));
+		
+		vec3 light_dir = normalize(light_direction);
+		float diff = dot(normal, light_dir);
+		
+		if (diff < cloud_shading_threshold) {
+			col = color_shading;
+		} else {
+			col = color_cloud;
+		}
+	}
+	//col = vec4(vec3(range * 10.0), 1.0);
+	COLOR = col;
+	// vec4(vec3(color1), 1.0);
+}"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_q5ncl"]
+shader = SubResource("Shader_iql74")
+shader_parameter/scroll = 0.0
+shader_parameter/color_cloud = Color(1, 1, 1, 1)
+shader_parameter/color_shading = Color(0.78, 0.78, 0.78, 1)
+shader_parameter/color_back = Color(0.46, 0.46, 0.46, 1)
+shader_parameter/color_sky = Color(0, 0, 0, 1)
+shader_parameter/uv_stretch = Vector2(1, 1)
+shader_parameter/noise_octaves = 3
+shader_parameter/noise_scale = 0.215
+shader_parameter/noise_frequency = 3.0
+shader_parameter/noise_value = -0.52
+shader_parameter/noise_threshold = 0.035
+shader_parameter/noise_y_stretch = 0.405
+shader_parameter/detail_noise_scale = 1.4
+shader_parameter/detail_noise_weight = 0.115
+shader_parameter/worley_order = 2
+shader_parameter/worley_scale = 1.675
+shader_parameter/worley_weight = 0.095
+shader_parameter/cloud_shading_threshold = 0.67
+shader_parameter/light_direction = Vector3(-1, 2.16, 1.32)
+shader_parameter/overall_time_scale = 2.0
+shader_parameter/scroll_time_scale = 0.008
+shader_parameter/detail_scroll_time_scale = 0.03
+shader_parameter/worley_scroll_time_scale = 0.045
+shader_parameter/wave_time_scale = 0.004
+shader_parameter/time_offset = 100.0
+
+[sub_resource type="Shader" id="Shader_q5ncl"]
+code = "shader_type canvas_item;
+
+uniform float scroll = 0.0;
+
+uniform vec4 color_cloud : source_color = vec4(1.0);
+uniform vec4 color_shading : source_color = vec4(vec3(0.8), 1.0);
+uniform vec4 color_back : source_color = vec4(vec3(0.7), 1.0);
+uniform vec4 color_sky : source_color = vec4(vec3(0.0, 1.0, 0.8), 1.0);
+
+uniform vec2 uv_stretch = vec2(3.478, 1.0);
+
+uniform int noise_octaves = 3;
+uniform float noise_scale = 0.215;
+uniform float noise_frequency = 3.0;
+uniform float noise_value = -0.52;
+//uniform float noise_threshold = 0.05;
+uniform float noise_threshold = 0.035;
+uniform float noise_y_stretch = 0.405;
+
+uniform float detail_noise_scale = 1.4;
+uniform float detail_noise_weight = 0.115;
+
+uniform int worley_order = 2;
+uniform float worley_scale = 1.675;
+uniform float worley_weight = 0.095;
+
+uniform float cloud_shading_threshold = 0.67;
+uniform vec3 light_direction = vec3(-1.0, 2.16, 1.32);
+
+uniform float overall_time_scale = 1.0;
+uniform float scroll_time_scale = 0.008;
+uniform float detail_scroll_time_scale = 0.03;
+uniform float worley_scroll_time_scale = 0.045;
+uniform float wave_time_scale = 0.004;
+
+uniform float time_offset = 100.0;
+
+// 3D Random function: Returns a random gradient vector for a 3D point
+vec2 random2(vec2 uv) {
+	return vec2(fract(sin(dot(uv.xy,
+		vec2(12.9898,78.233))) * 43758.5453123));
+}
+
+vec3 random3(vec3 uv) {
+	return vec3(fract(sin(dot(uv.xyz,
+		vec3(12.9898,78.233, 324.123213))) * 43758.5453123));
+}
+
+float map(float value, float fromA, float fromB, float toA, float toB) {
+	return toA + ((value - fromA) / (fromB - fromA)) * (toB - toA);
+}
+
+
+
+vec3 perlin_random(vec3 p) {
+    p = vec3(
+        dot(p, vec3(127.1, 311.7, 74.7)),
+        dot(p, vec3(269.5, 183.3, 246.1)),
+        dot(p, vec3(113.5, 271.9, 124.6))
+    );
+    return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+
+float noise(vec3 p) {
+	// https://godotshaders.com/snippet/2d-noise/
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+
+	// Quintic interpolation curve
+	vec3 u = f * f * (3.0 - 2.0 * f);
+
+	// Calculate gradients for the 8 corners of the cube
+	float n000 = dot(perlin_random(i + vec3(0, 0, 0)), f - vec3(0, 0, 0));
+	float n100 = dot(perlin_random(i + vec3(1, 0, 0)), f - vec3(1, 0, 0));
+	float n010 = dot(perlin_random(i + vec3(0, 1, 0)), f - vec3(0, 1, 0));
+	float n110 = dot(perlin_random(i + vec3(1, 1, 0)), f - vec3(1, 1, 0));
+	float n001 = dot(perlin_random(i + vec3(0, 0, 1)), f - vec3(0, 0, 1));
+	float n101 = dot(perlin_random(i + vec3(1, 0, 1)), f - vec3(1, 0, 1));
+	float n011 = dot(perlin_random(i + vec3(0, 1, 1)), f - vec3(0, 1, 1));
+	float n111 = dot(perlin_random(i + vec3(1, 1, 1)), f - vec3(1, 1, 1));
+
+	// Mix the values together (Trilinear interpolation)
+	return mix(
+		mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+		mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
+		u.z
+	) + 0.5;
+}
+
+
+float fbm(vec3 p, int octaves, float amplitude, float frequency, float value) {
+	// https://godotshaders.com/snippet/fractal-brownian-motion-fbm/
+	for(int i = 0; i < octaves; i++) {
+		value += amplitude * noise(frequency * p);
+		amplitude *= 0.5;
+		frequency *= 2.0;
+	}
+
+	return value;
+} 
+
+float worley(vec2 uv, float columns, float rows) {
+	
+	vec2 index_uv = floor(vec2(uv.x * columns, uv.y * rows));
+	vec2 fract_uv = fract(vec2(uv.x * columns, uv.y * rows));
+	
+	float minimum_dist = 1.0;  
+	
+	for (int y= -worley_order; y <= worley_order; y++) {
+		for (int x= -worley_order; x <= worley_order; x++) {
+			vec2 neighbor = vec2(float(x),float(y));
+			vec3 val = random3(vec3(index_uv + neighbor, 0.0));
+			vec2 point = val.xy;
+			float weight = map(val.z, 0.0, 1.0, 1.0, float(worley_order));
+			
+			vec2 diff = neighbor + point - fract_uv;
+			float dist = length(diff) * weight;
+			minimum_dist = min(minimum_dist, dist);
+		}
+	}
+	
+	return minimum_dist;
+}
+
+float cloud(vec2 str_uv, float time_scale) {
+	float amplitude = 0.5;
+	float time = (TIME + time_offset) * overall_time_scale * time_scale;
+	// A tad inneficient since we're using 3D noise
+	float wave_noise = fbm(
+		vec3(
+			str_uv.x * noise_scale + time*scroll_time_scale, 
+			0.5, 
+			time*wave_time_scale
+		),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+
+	float detail_noise = fbm(
+		vec3(
+			(str_uv.x+100.0) * detail_noise_scale + time*detail_scroll_time_scale, 
+			(str_uv.y+100.0) * detail_noise_scale, 
+			time*wave_time_scale
+		),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+	
+	float worley_val = worley(
+		vec2(
+			str_uv.x*worley_scale + time*worley_scroll_time_scale, 
+			str_uv.y*worley_scale
+		),
+		10.0, 
+		10.0
+	);
+	detail_noise -= sqrt(worley_val)*worley_weight;
+
+	float output;
+
+	float height = wave_noise*0.5 + str_uv.y*noise_y_stretch*0.5 + detail_noise*detail_noise_weight;
+
+	if (height > noise_threshold) {
+		float range = map(height, noise_threshold, 1.0, 0.0, 1.0);
+		output = range;
+	} else {
+		output = -1.0;
+	}
+
+	return output;
+}
+
+void fragment() {
+	vec2 str_uv = UV * uv_stretch + vec2(scroll, 0.0);
+	float cloud1 = cloud(str_uv, 1.0);
+	vec4 col;
+	
+	if (cloud1 < 100000.0) {
+		float cloud2 = cloud(str_uv + vec2(400.0, 0.0), 0.5);
+		if (cloud2 < 0.0) {
+			col = color_sky;
+		} else {
+			col = color_back;
+		}
+
+	} else {
+		float d = 0.05;
+		float c_left   = cloud(str_uv + vec2(-d, 0.0), 1.0);
+		float c_right  = cloud(str_uv + vec2( d, 0.0), 1.0);
+		float c_up     = cloud(str_uv + vec2(0.0, -d), 1.0);
+		float c_down   = cloud(str_uv + vec2(0.0,  d), 1.0);
+		
+		float dx = (c_right - c_left) / (d * 2.0);
+		float dy = (c_down - c_up) / (d * 2.0);
+		
+		vec3 normal = normalize(vec3(dx, dy, 1.0));
+		
+		vec3 light_dir = normalize(light_direction);
+		float diff = dot(normal, light_dir);
+		
+		if (diff < cloud_shading_threshold) {
+			col = color_shading;
+		} else {
+			col = color_cloud;
+		}
+	}
+	//col = vec4(vec3(range * 10.0), 1.0);
+	COLOR = col;
+	// vec4(vec3(color1), 1.0);
+}"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_g2hyk"]
+shader = SubResource("Shader_q5ncl")
+shader_parameter/scroll = 0.0
+shader_parameter/color_cloud = Color(1, 1, 1, 1)
+shader_parameter/color_shading = Color(0.78, 0.78, 0.78, 1)
+shader_parameter/color_back = Color(0.46, 0.46, 0.46, 1)
+shader_parameter/color_sky = Color(0, 0, 0, 1)
+shader_parameter/uv_stretch = Vector2(1, 1)
+shader_parameter/noise_octaves = 3
+shader_parameter/noise_scale = 0.215
+shader_parameter/noise_frequency = 3.0
+shader_parameter/noise_value = -0.52
+shader_parameter/noise_threshold = 0.035
+shader_parameter/noise_y_stretch = 0.405
+shader_parameter/detail_noise_scale = 1.4
+shader_parameter/detail_noise_weight = 0.115
+shader_parameter/worley_order = 2
+shader_parameter/worley_scale = 1.675
+shader_parameter/worley_weight = 0.095
+shader_parameter/cloud_shading_threshold = 0.67
+shader_parameter/light_direction = Vector3(-1, 2.16, 1.32)
+shader_parameter/overall_time_scale = 2.0
+shader_parameter/scroll_time_scale = 0.008
+shader_parameter/detail_scroll_time_scale = 0.03
+shader_parameter/worley_scroll_time_scale = 0.045
+shader_parameter/wave_time_scale = 0.004
+shader_parameter/time_offset = 100.0
+
+[sub_resource type="Shader" id="Shader_esv3p"]
+code = "shader_type canvas_item;
+
+uniform float scroll = 0.0;
+
+uniform vec4 color_cloud : source_color = vec4(1.0);
+uniform vec4 color_shading : source_color = vec4(vec3(0.8), 1.0);
+uniform vec4 color_back : source_color = vec4(vec3(0.7), 1.0);
+uniform vec4 color_sky : source_color = vec4(vec3(0.0, 1.0, 0.8), 1.0);
+
+uniform vec2 uv_stretch = vec2(3.478, 1.0);
+
+uniform int noise_octaves = 3;
+uniform float noise_scale = 0.215;
+uniform float noise_frequency = 3.0;
+uniform float noise_value = -0.52;
+//uniform float noise_threshold = 0.05;
+uniform float noise_threshold = 0.035;
+uniform float noise_y_stretch = 0.405;
+
+uniform float detail_noise_scale = 1.4;
+uniform float detail_noise_weight = 0.115;
+
+uniform int worley_order = 2;
+uniform float worley_scale = 1.675;
+uniform float worley_weight = 0.095;
+
+uniform float cloud_shading_threshold = 0.67;
+uniform vec3 light_direction = vec3(-1.0, 2.16, 1.32);
+
+uniform float overall_time_scale = 1.0;
+uniform float scroll_time_scale = 0.008;
+uniform float detail_scroll_time_scale = 0.03;
+uniform float worley_scroll_time_scale = 0.045;
+uniform float wave_time_scale = 0.004;
+
+uniform float time_offset = 100.0;
+
+// 3D Random function: Returns a random gradient vector for a 3D point
+vec2 random2(vec2 uv) {
+	return vec2(fract(sin(dot(uv.xy,
+		vec2(12.9898,78.233))) * 43758.5453123));
+}
+
+vec3 random3(vec3 uv) {
+	return vec3(fract(sin(dot(uv.xyz,
+		vec3(12.9898,78.233, 324.123213))) * 43758.5453123));
+}
+
+float map(float value, float fromA, float fromB, float toA, float toB) {
+	return toA + ((value - fromA) / (fromB - fromA)) * (toB - toA);
+}
+
+
+
+vec3 perlin_random(vec3 p) {
+    p = vec3(
+        dot(p, vec3(127.1, 311.7, 74.7)),
+        dot(p, vec3(269.5, 183.3, 246.1)),
+        dot(p, vec3(113.5, 271.9, 124.6))
+    );
+    return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+
+float noise(vec3 p) {
+	// https://godotshaders.com/snippet/2d-noise/
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+
+	// Quintic interpolation curve
+	vec3 u = f * f * (3.0 - 2.0 * f);
+
+	// Calculate gradients for the 8 corners of the cube
+	float n000 = dot(perlin_random(i + vec3(0, 0, 0)), f - vec3(0, 0, 0));
+	float n100 = dot(perlin_random(i + vec3(1, 0, 0)), f - vec3(1, 0, 0));
+	float n010 = dot(perlin_random(i + vec3(0, 1, 0)), f - vec3(0, 1, 0));
+	float n110 = dot(perlin_random(i + vec3(1, 1, 0)), f - vec3(1, 1, 0));
+	float n001 = dot(perlin_random(i + vec3(0, 0, 1)), f - vec3(0, 0, 1));
+	float n101 = dot(perlin_random(i + vec3(1, 0, 1)), f - vec3(1, 0, 1));
+	float n011 = dot(perlin_random(i + vec3(0, 1, 1)), f - vec3(0, 1, 1));
+	float n111 = dot(perlin_random(i + vec3(1, 1, 1)), f - vec3(1, 1, 1));
+
+	// Mix the values together (Trilinear interpolation)
+	return mix(
+		mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+		mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
+		u.z
+	) + 0.5;
+}
+
+
+float fbm(vec3 p, int octaves, float amplitude, float frequency, float value) {
+	// https://godotshaders.com/snippet/fractal-brownian-motion-fbm/
+	for(int i = 0; i < octaves; i++) {
+		value += amplitude * noise(frequency * p);
+		amplitude *= 0.5;
+		frequency *= 2.0;
+	}
+
+	return value;
+} 
+
+float worley(vec2 uv, float columns, float rows) {
+	
+	vec2 index_uv = floor(vec2(uv.x * columns, uv.y * rows));
+	vec2 fract_uv = fract(vec2(uv.x * columns, uv.y * rows));
+	
+	float minimum_dist = 1.0;  
+	
+	for (int y= -worley_order; y <= worley_order; y++) {
+		for (int x= -worley_order; x <= worley_order; x++) {
+			vec2 neighbor = vec2(float(x),float(y));
+			vec3 val = random3(vec3(index_uv + neighbor, 0.0));
+			vec2 point = val.xy;
+			float weight = map(val.z, 0.0, 1.0, 1.0, float(worley_order));
+			
+			vec2 diff = neighbor + point - fract_uv;
+			float dist = length(diff) * weight;
+			minimum_dist = min(minimum_dist, dist);
+		}
+	}
+	
+	return minimum_dist;
+}
+
+float cloud(vec2 str_uv, float time_scale) {
+	float amplitude = 0.5;
+	float time = (TIME + time_offset) * overall_time_scale * time_scale;
+	// A tad inneficient since we're using 3D noise
+	float wave_noise = fbm(
+		vec3(
+			str_uv.x * noise_scale + time*scroll_time_scale, 
+			0.5, 
+			time*wave_time_scale
+		),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+
+	float detail_noise = fbm(
+		vec3(
+			(str_uv.x+100.0) * detail_noise_scale + time*detail_scroll_time_scale, 
+			(str_uv.y+100.0) * detail_noise_scale, 
+			time*wave_time_scale
+		),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+	
+	float worley_val = worley(
+		vec2(
+			str_uv.x*worley_scale + time*worley_scroll_time_scale, 
+			str_uv.y*worley_scale
+		),
+		10.0, 
+		10.0
+	);
+	detail_noise -= sqrt(worley_val)*worley_weight;
+
+	float output;
+
+	float height = wave_noise*0.5 + str_uv.y*noise_y_stretch*0.5 + detail_noise*detail_noise_weight;
+
+	if (height > noise_threshold) {
+		float range = map(height, noise_threshold, 1.0, 0.0, 1.0);
+		output = range;
+	} else {
+		output = -1.0;
+	}
+
+	return output;
+}
+
+void fragment() {
+	vec2 str_uv = UV * uv_stretch + vec2(scroll, 0.0);
+	float cloud1 = cloud(str_uv, 1.0);
+	vec4 col;
+	
+	if (cloud1 < 0.0) {
+		col = vec4(0.0,0.0,0.0,1.0);
+		//float cloud2 = cloud(str_uv + vec2(400.0, 0.0), 0.5);
+		//if (cloud2 < 0.0) {
+			//col = color_sky;
+		//} else {
+			//col = color_back;
+		//}
+
+	} else {
+		float d = 0.05;
+		float c_left   = cloud(str_uv + vec2(-d, 0.0), 1.0);
+		float c_right  = cloud(str_uv + vec2( d, 0.0), 1.0);
+		float c_up     = cloud(str_uv + vec2(0.0, -d), 1.0);
+		float c_down   = cloud(str_uv + vec2(0.0,  d), 1.0);
+		
+		float dx = (c_right - c_left) / (d * 2.0);
+		float dy = (c_down - c_up) / (d * 2.0);
+		
+		vec3 normal = normalize(vec3(dx, dy, 1.0));
+		
+		vec3 light_dir = normalize(light_direction);
+		float diff = dot(normal, light_dir);
+		
+		col = vec4(diff,diff,diff,1.0);
+		//if (diff < cloud_shading_threshold) {
+			//col = color_shading;
+		//} else {
+			//col = color_cloud;
+		//}
+	}
+	//col = vec4(vec3(range * 10.0), 1.0);
+	COLOR = col;
+	// vec4(vec3(color1), 1.0);
+}"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_4rc1q"]
+shader = SubResource("Shader_esv3p")
+shader_parameter/scroll = 0.0
+shader_parameter/color_cloud = Color(1, 1, 1, 1)
+shader_parameter/color_shading = Color(0.83, 0.83, 0.83, 1)
+shader_parameter/color_back = Color(0.3254902, 0.7372549, 0.8745098, 1)
+shader_parameter/color_sky = Color(0.29411766, 0.8, 0.9490196, 1)
+shader_parameter/uv_stretch = Vector2(1, 1)
+shader_parameter/noise_octaves = 3
+shader_parameter/noise_scale = 0.215
+shader_parameter/noise_frequency = 3.0
+shader_parameter/noise_value = -0.52
+shader_parameter/noise_threshold = 0.035
+shader_parameter/noise_y_stretch = 0.405
+shader_parameter/detail_noise_scale = 1.4
+shader_parameter/detail_noise_weight = 0.115
+shader_parameter/worley_order = 2
+shader_parameter/worley_scale = 1.675
+shader_parameter/worley_weight = 0.095
+shader_parameter/cloud_shading_threshold = 0.67
+shader_parameter/light_direction = Vector3(-1, 2.16, 1.32)
+shader_parameter/overall_time_scale = 2.0
+shader_parameter/scroll_time_scale = 0.008
+shader_parameter/detail_scroll_time_scale = 0.03
+shader_parameter/worley_scroll_time_scale = 0.045
+shader_parameter/wave_time_scale = 0.004
+shader_parameter/time_offset = 100.0
+
+[sub_resource type="Shader" id="Shader_4rc1q"]
+code = "shader_type canvas_item;
+
+uniform float scroll = 0.0;
+
+uniform vec4 color_cloud : source_color = vec4(1.0);
+uniform vec4 color_shading : source_color = vec4(vec3(0.8), 1.0);
+uniform vec4 color_back : source_color = vec4(vec3(0.7), 1.0);
+uniform vec4 color_sky : source_color = vec4(vec3(0.0, 1.0, 0.8), 1.0);
+
+uniform vec2 uv_stretch = vec2(3.478, 1.0);
+
+uniform int noise_octaves = 3;
+uniform float noise_scale = 0.215;
+uniform float noise_frequency = 3.0;
+uniform float noise_value = -0.52;
+//uniform float noise_threshold = 0.05;
+uniform float noise_threshold = 0.035;
+uniform float noise_y_stretch = 0.405;
+
+uniform float detail_noise_scale = 1.4;
+uniform float detail_noise_weight = 0.115;
+
+uniform int worley_order = 2;
+uniform float worley_scale = 1.675;
+uniform float worley_weight = 0.095;
+
+uniform float cloud_shading_threshold = 0.67;
+uniform vec3 light_direction = vec3(-1.0, 2.16, 1.32);
+
+uniform float overall_time_scale = 1.0;
+uniform float scroll_time_scale = 0.008;
+uniform float detail_scroll_time_scale = 0.03;
+uniform float worley_scroll_time_scale = 0.045;
+uniform float wave_time_scale = 0.004;
+
+uniform float time_offset = 100.0;
+
+// 3D Random function: Returns a random gradient vector for a 3D point
+vec2 random2(vec2 uv) {
+	return vec2(fract(sin(dot(uv.xy,
+		vec2(12.9898,78.233))) * 43758.5453123));
+}
+
+vec3 random3(vec3 uv) {
+	return vec3(fract(sin(dot(uv.xyz,
+		vec3(12.9898,78.233, 324.123213))) * 43758.5453123));
+}
+
+float map(float value, float fromA, float fromB, float toA, float toB) {
+	return toA + ((value - fromA) / (fromB - fromA)) * (toB - toA);
+}
+
+
+
+vec3 perlin_random(vec3 p) {
+    p = vec3(
+        dot(p, vec3(127.1, 311.7, 74.7)),
+        dot(p, vec3(269.5, 183.3, 246.1)),
+        dot(p, vec3(113.5, 271.9, 124.6))
+    );
+    return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+
+float noise(vec3 p) {
+	// https://godotshaders.com/snippet/2d-noise/
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+
+	// Quintic interpolation curve
+	vec3 u = f * f * (3.0 - 2.0 * f);
+
+	// Calculate gradients for the 8 corners of the cube
+	float n000 = dot(perlin_random(i + vec3(0, 0, 0)), f - vec3(0, 0, 0));
+	float n100 = dot(perlin_random(i + vec3(1, 0, 0)), f - vec3(1, 0, 0));
+	float n010 = dot(perlin_random(i + vec3(0, 1, 0)), f - vec3(0, 1, 0));
+	float n110 = dot(perlin_random(i + vec3(1, 1, 0)), f - vec3(1, 1, 0));
+	float n001 = dot(perlin_random(i + vec3(0, 0, 1)), f - vec3(0, 0, 1));
+	float n101 = dot(perlin_random(i + vec3(1, 0, 1)), f - vec3(1, 0, 1));
+	float n011 = dot(perlin_random(i + vec3(0, 1, 1)), f - vec3(0, 1, 1));
+	float n111 = dot(perlin_random(i + vec3(1, 1, 1)), f - vec3(1, 1, 1));
+
+	// Mix the values together (Trilinear interpolation)
+	return mix(
+		mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+		mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
+		u.z
+	) + 0.5;
+}
+
+
+float fbm(vec3 p, int octaves, float amplitude, float frequency, float value) {
+	// https://godotshaders.com/snippet/fractal-brownian-motion-fbm/
+	for(int i = 0; i < octaves; i++) {
+		value += amplitude * noise(frequency * p);
+		amplitude *= 0.5;
+		frequency *= 2.0;
+	}
+
+	return value;
+} 
+
+float worley(vec2 uv, float columns, float rows) {
+	
+	vec2 index_uv = floor(vec2(uv.x * columns, uv.y * rows));
+	vec2 fract_uv = fract(vec2(uv.x * columns, uv.y * rows));
+	
+	float minimum_dist = 1.0;  
+	
+	for (int y= -worley_order; y <= worley_order; y++) {
+		for (int x= -worley_order; x <= worley_order; x++) {
+			vec2 neighbor = vec2(float(x),float(y));
+			vec3 val = random3(vec3(index_uv + neighbor, 0.0));
+			vec2 point = val.xy;
+			float weight = map(val.z, 0.0, 1.0, 1.0, float(worley_order));
+			
+			vec2 diff = neighbor + point - fract_uv;
+			float dist = length(diff) * weight;
+			minimum_dist = min(minimum_dist, dist);
+		}
+	}
+	
+	return minimum_dist;
+}
+
+float cloud(vec2 str_uv, float time_scale) {
+	float amplitude = 0.5;
+	float time = (TIME + time_offset) * overall_time_scale * time_scale;
+	// A tad inneficient since we're using 3D noise
+	float wave_noise = fbm(
+		vec3(
+			str_uv.x * noise_scale + time*scroll_time_scale, 
+			0.5, 
+			time*wave_time_scale
+		),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+
+	float detail_noise = fbm(
+		vec3(
+			(str_uv.x+100.0) * detail_noise_scale + time*detail_scroll_time_scale, 
+			(str_uv.y+100.0) * detail_noise_scale, 
+			time*wave_time_scale
+		),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+	
+	float worley_val = worley(
+		vec2(
+			str_uv.x*worley_scale + time*worley_scroll_time_scale, 
+			str_uv.y*worley_scale
+		),
+		10.0, 
+		10.0
+	);
+	detail_noise -= sqrt(worley_val)*worley_weight;
+
+	float output;
+
+	float height = wave_noise*0.5 + str_uv.y*noise_y_stretch*0.5 + detail_noise*detail_noise_weight;
+
+	if (height > noise_threshold) {
+		float range = map(height, noise_threshold, 1.0, 0.0, 1.0);
+		output = range;
+	} else {
+		output = -1.0;
+	}
+
+	return output;
+}
+
+void fragment() {
+	vec2 str_uv = UV * uv_stretch + vec2(scroll, 0.0);
+	float cloud1 = cloud(str_uv, 1.0);
+	vec4 col;
+	
+	if (cloud1 < 0.0) {
+		col = vec4(0.0,0.0,0.0,1.0);
+		//float cloud2 = cloud(str_uv + vec2(400.0, 0.0), 0.5);
+		//if (cloud2 < 0.0) {
+			//col = color_sky;
+		//} else {
+			//col = color_back;
+		//}
+
+	} else {
+		float d = 0.05;
+		float c_left   = cloud(str_uv + vec2(-d, 0.0), 1.0);
+		float c_right  = cloud(str_uv + vec2( d, 0.0), 1.0);
+		float c_up     = cloud(str_uv + vec2(0.0, -d), 1.0);
+		float c_down   = cloud(str_uv + vec2(0.0,  d), 1.0);
+		
+		float dx = (c_right - c_left) / (d * 2.0);
+		float dy = (c_down - c_up) / (d * 2.0);
+		
+		vec3 normal = normalize(vec3(dx, dy, 1.0));
+		
+		vec3 light_dir = normalize(light_direction);
+		float diff = dot(normal, light_dir);
+		
+		//col = vec4(diff,diff,diff,1.0);
+		if (diff < cloud_shading_threshold) {
+			col = color_shading;
+		} 
+		//else {
+			//col = color_cloud;
+		//}
+	}
+	//col = vec4(vec3(range * 10.0), 1.0);
+	COLOR = col;
+	// vec4(vec3(color1), 1.0);
+}"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_e4m8i"]
+shader = SubResource("Shader_4rc1q")
+shader_parameter/scroll = 0.0
+shader_parameter/color_cloud = Color(1, 1, 1, 1)
+shader_parameter/color_shading = Color(0.83, 0.83, 0.83, 1)
+shader_parameter/color_back = Color(0.3254902, 0.7372549, 0.8745098, 1)
+shader_parameter/color_sky = Color(0.29411766, 0.8, 0.9490196, 1)
+shader_parameter/uv_stretch = Vector2(1, 1)
+shader_parameter/noise_octaves = 3
+shader_parameter/noise_scale = 0.215
+shader_parameter/noise_frequency = 3.0
+shader_parameter/noise_value = -0.52
+shader_parameter/noise_threshold = 0.035
+shader_parameter/noise_y_stretch = 0.405
+shader_parameter/detail_noise_scale = 1.4
+shader_parameter/detail_noise_weight = 0.115
+shader_parameter/worley_order = 2
+shader_parameter/worley_scale = 1.675
+shader_parameter/worley_weight = 0.095
+shader_parameter/cloud_shading_threshold = 0.67
+shader_parameter/light_direction = Vector3(-1, 2.16, 1.32)
+shader_parameter/overall_time_scale = 2.0
+shader_parameter/scroll_time_scale = 0.008
+shader_parameter/detail_scroll_time_scale = 0.03
+shader_parameter/worley_scroll_time_scale = 0.045
+shader_parameter/wave_time_scale = 0.004
+shader_parameter/time_offset = 100.0
+
+[sub_resource type="Shader" id="Shader_ei3w5"]
+code = "shader_type canvas_item;
+
+uniform float scroll = 0.0;
+
+uniform vec4 color_cloud : source_color = vec4(1.0);
+uniform vec4 color_shading : source_color = vec4(vec3(0.8), 1.0);
+uniform vec4 color_back : source_color = vec4(vec3(0.7), 1.0);
+uniform vec4 color_sky : source_color = vec4(vec3(0.0, 1.0, 0.8), 1.0);
+
+uniform vec2 uv_stretch = vec2(3.478, 1.0);
+
+uniform int noise_octaves = 3;
+uniform float noise_scale = 0.215;
+uniform float noise_frequency = 3.0;
+uniform float noise_value = -0.52;
+//uniform float noise_threshold = 0.05;
+uniform float noise_threshold = 0.035;
+uniform float noise_y_stretch = 0.405;
+
+uniform float detail_noise_scale = 1.4;
+uniform float detail_noise_weight = 0.115;
+
+uniform int worley_order = 2;
+uniform float worley_scale = 1.675;
+uniform float worley_weight = 0.095;
+
+uniform float cloud_shading_threshold = 0.67;
+uniform vec3 light_direction = vec3(-1.0, 2.16, 1.32);
+
+uniform float overall_time_scale = 1.0;
+uniform float scroll_time_scale = 0.008;
+uniform float detail_scroll_time_scale = 0.03;
+uniform float worley_scroll_time_scale = 0.045;
+uniform float wave_time_scale = 0.004;
+
+uniform float time_offset = 100.0;
+
+// 3D Random function: Returns a random gradient vector for a 3D point
+vec2 random2(vec2 uv) {
+	return vec2(fract(sin(dot(uv.xy,
+		vec2(12.9898,78.233))) * 43758.5453123));
+}
+
+vec3 random3(vec3 uv) {
+	return vec3(fract(sin(dot(uv.xyz,
+		vec3(12.9898,78.233, 324.123213))) * 43758.5453123));
+}
+
+float map(float value, float fromA, float fromB, float toA, float toB) {
+	return toA + ((value - fromA) / (fromB - fromA)) * (toB - toA);
+}
+
+
+
+vec3 perlin_random(vec3 p) {
+    p = vec3(
+        dot(p, vec3(127.1, 311.7, 74.7)),
+        dot(p, vec3(269.5, 183.3, 246.1)),
+        dot(p, vec3(113.5, 271.9, 124.6))
+    );
+    return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+
+float noise(vec3 p) {
+	// https://godotshaders.com/snippet/2d-noise/
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+
+	// Quintic interpolation curve
+	vec3 u = f * f * (3.0 - 2.0 * f);
+
+	// Calculate gradients for the 8 corners of the cube
+	float n000 = dot(perlin_random(i + vec3(0, 0, 0)), f - vec3(0, 0, 0));
+	float n100 = dot(perlin_random(i + vec3(1, 0, 0)), f - vec3(1, 0, 0));
+	float n010 = dot(perlin_random(i + vec3(0, 1, 0)), f - vec3(0, 1, 0));
+	float n110 = dot(perlin_random(i + vec3(1, 1, 0)), f - vec3(1, 1, 0));
+	float n001 = dot(perlin_random(i + vec3(0, 0, 1)), f - vec3(0, 0, 1));
+	float n101 = dot(perlin_random(i + vec3(1, 0, 1)), f - vec3(1, 0, 1));
+	float n011 = dot(perlin_random(i + vec3(0, 1, 1)), f - vec3(0, 1, 1));
+	float n111 = dot(perlin_random(i + vec3(1, 1, 1)), f - vec3(1, 1, 1));
+
+	// Mix the values together (Trilinear interpolation)
+	return mix(
+		mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+		mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
+		u.z
+	) + 0.5;
+}
+
+
+float fbm(vec3 p, int octaves, float amplitude, float frequency, float value) {
+	// https://godotshaders.com/snippet/fractal-brownian-motion-fbm/
+	for(int i = 0; i < octaves; i++) {
+		value += amplitude * noise(frequency * p);
+		amplitude *= 0.5;
+		frequency *= 2.0;
+	}
+
+	return value;
+} 
+
+float worley(vec2 uv, float columns, float rows) {
+	
+	vec2 index_uv = floor(vec2(uv.x * columns, uv.y * rows));
+	vec2 fract_uv = fract(vec2(uv.x * columns, uv.y * rows));
+	
+	float minimum_dist = 1.0;  
+	
+	for (int y= -worley_order; y <= worley_order; y++) {
+		for (int x= -worley_order; x <= worley_order; x++) {
+			vec2 neighbor = vec2(float(x),float(y));
+			vec3 val = random3(vec3(index_uv + neighbor, 0.0));
+			vec2 point = val.xy;
+			float weight = map(val.z, 0.0, 1.0, 1.0, float(worley_order));
+			
+			vec2 diff = neighbor + point - fract_uv;
+			float dist = length(diff) * weight;
+			minimum_dist = min(minimum_dist, dist);
+		}
+	}
+	
+	return minimum_dist;
+}
+
+float cloud(vec2 str_uv, float time_scale) {
+	float amplitude = 0.5;
+	float time = (TIME + time_offset) * overall_time_scale * time_scale;
+	// A tad inneficient since we're using 3D noise
+	float wave_noise = fbm(
+		vec3(
+			str_uv.x * noise_scale + time*scroll_time_scale, 
+			0.5, 
+			time*wave_time_scale
+		),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+
+	float detail_noise = fbm(
+		vec3(
+			(str_uv.x+100.0) * detail_noise_scale + time*detail_scroll_time_scale, 
+			(str_uv.y+100.0) * detail_noise_scale, 
+			time*wave_time_scale
+		),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+	
+	float worley_val = worley(
+		vec2(
+			str_uv.x*worley_scale + time*worley_scroll_time_scale, 
+			str_uv.y*worley_scale
+		),
+		10.0, 
+		10.0
+	);
+	//detail_noise -= sqrt(worley_val)*worley_weight;
+
+	float output;
+
+	float height = wave_noise*0.5 + str_uv.y*noise_y_stretch*0.5 + detail_noise*detail_noise_weight;
+
+	if (height > noise_threshold) {
+		float range = map(height, noise_threshold, 1.0, 0.0, 1.0);
+		output = range;
+	} else {
+		output = -1.0;
+	}
+
+	return output;
+}
+
+void fragment() {
+	vec2 str_uv = UV * uv_stretch + vec2(scroll, 0.0);
+	float cloud1 = cloud(str_uv, 1.0);
+	vec4 col;
+	
+	if (cloud1 < 0.0) {
+		//float cloud2 = cloud(str_uv + vec2(400.0, 0.0), 0.5);
+		//if (cloud2 < 0.0) {
+			//col = color_sky;
+		//} else {
+			//col = color_back;
+		//}
+		col = vec4(0.0,0.0,0.0,1.0);
+
+	} else {
+		//float d = 0.05;
+		//float c_left   = cloud(str_uv + vec2(-d, 0.0), 1.0);
+		//float c_right  = cloud(str_uv + vec2( d, 0.0), 1.0);
+		//float c_up     = cloud(str_uv + vec2(0.0, -d), 1.0);
+		//float c_down   = cloud(str_uv + vec2(0.0,  d), 1.0);
+		//
+		//float dx = (c_right - c_left) / (d * 2.0);
+		//float dy = (c_down - c_up) / (d * 2.0);
+		//
+		//vec3 normal = normalize(vec3(dx, dy, 1.0));
+		//
+		//vec3 light_dir = normalize(light_direction);
+		//float diff = dot(normal, light_dir);
+		float diff = cloud1;
+		
+		col = vec4(vec3(diff * 5.0), 1.0);;
+		//if (diff < cloud_shading_threshold) {
+		//} else {
+			//col = vec4(0.0, 0.0, 0.0, 1.0);
+		//}
+	}
+	//col = vec4(vec3(range * 10.0), 1.0);
+	COLOR = col;
+	//COLOR = vec4(vec3(diff), 1.0);
+}"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_d2h27"]
+shader = SubResource("Shader_ei3w5")
+shader_parameter/scroll = 0.0
+shader_parameter/color_cloud = Color(0.8627451, 1, 0.972549, 1)
+shader_parameter/color_shading = Color(0.6509804, 0.9490196, 0.94509804, 1)
+shader_parameter/color_back = Color(0.3254902, 0.7372549, 0.8745098, 1)
+shader_parameter/color_sky = Color(0.29411766, 0.8, 0.9490196, 1)
+shader_parameter/uv_stretch = Vector2(1, 1)
+shader_parameter/noise_octaves = 3
+shader_parameter/noise_scale = 0.215
+shader_parameter/noise_frequency = 3.0
+shader_parameter/noise_value = -0.52
+shader_parameter/noise_threshold = 0.035
+shader_parameter/noise_y_stretch = 0.405
+shader_parameter/detail_noise_scale = 1.4
+shader_parameter/detail_noise_weight = 0.115
+shader_parameter/worley_order = 2
+shader_parameter/worley_scale = 1.675
+shader_parameter/worley_weight = 0.095
+shader_parameter/cloud_shading_threshold = 0.67
+shader_parameter/light_direction = Vector3(-1, 2.16, 1.32)
+shader_parameter/overall_time_scale = 2.0
+shader_parameter/scroll_time_scale = 0.008
+shader_parameter/detail_scroll_time_scale = 0.03
+shader_parameter/worley_scroll_time_scale = 0.045
+shader_parameter/wave_time_scale = 0.004
+shader_parameter/time_offset = 100.0
+
+[sub_resource type="Shader" id="Shader_sv815"]
+code = "shader_type canvas_item;
+
+uniform float scroll = 0.0;
+
+uniform vec4 color_cloud : source_color = vec4(1.0);
+uniform vec4 color_shading : source_color = vec4(vec3(0.8), 1.0);
+uniform vec4 color_back : source_color = vec4(vec3(0.7), 1.0);
+uniform vec4 color_sky : source_color = vec4(vec3(0.0, 1.0, 0.8), 1.0);
+
+uniform vec2 uv_stretch = vec2(3.478, 1.0);
+
+uniform int noise_octaves = 3;
+uniform float noise_scale = 0.215;
+uniform float noise_frequency = 3.0;
+uniform float noise_value = -0.52;
+//uniform float noise_threshold = 0.05;
+uniform float noise_threshold = 0.035;
+uniform float noise_y_stretch = 0.405;
+
+uniform float detail_noise_scale = 1.4;
+uniform float detail_noise_weight = 0.115;
+
+uniform int worley_order = 2;
+uniform float worley_scale = 1.675;
+uniform float worley_weight = 0.095;
+
+uniform float cloud_shading_threshold = 0.67;
+uniform vec3 light_direction = vec3(-1.0, 2.16, 1.32);
+
+uniform float overall_time_scale = 1.0;
+uniform float scroll_time_scale = 0.008;
+uniform float detail_scroll_time_scale = 0.03;
+uniform float worley_scroll_time_scale = 0.045;
+uniform float wave_time_scale = 0.004;
+
+uniform float time_offset = 100.0;
+
+// 3D Random function: Returns a random gradient vector for a 3D point
+vec2 random2(vec2 uv) {
+	return vec2(fract(sin(dot(uv.xy,
+		vec2(12.9898,78.233))) * 43758.5453123));
+}
+
+vec3 random3(vec3 uv) {
+	return vec3(fract(sin(dot(uv.xyz,
+		vec3(12.9898,78.233, 324.123213))) * 43758.5453123));
+}
+
+float map(float value, float fromA, float fromB, float toA, float toB) {
+	return toA + ((value - fromA) / (fromB - fromA)) * (toB - toA);
+}
+
+
+
+vec3 perlin_random(vec3 p) {
+    p = vec3(
+        dot(p, vec3(127.1, 311.7, 74.7)),
+        dot(p, vec3(269.5, 183.3, 246.1)),
+        dot(p, vec3(113.5, 271.9, 124.6))
+    );
+    return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+
+float noise(vec3 p) {
+	// https://godotshaders.com/snippet/2d-noise/
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+
+	// Quintic interpolation curve
+	vec3 u = f * f * (3.0 - 2.0 * f);
+
+	// Calculate gradients for the 8 corners of the cube
+	float n000 = dot(perlin_random(i + vec3(0, 0, 0)), f - vec3(0, 0, 0));
+	float n100 = dot(perlin_random(i + vec3(1, 0, 0)), f - vec3(1, 0, 0));
+	float n010 = dot(perlin_random(i + vec3(0, 1, 0)), f - vec3(0, 1, 0));
+	float n110 = dot(perlin_random(i + vec3(1, 1, 0)), f - vec3(1, 1, 0));
+	float n001 = dot(perlin_random(i + vec3(0, 0, 1)), f - vec3(0, 0, 1));
+	float n101 = dot(perlin_random(i + vec3(1, 0, 1)), f - vec3(1, 0, 1));
+	float n011 = dot(perlin_random(i + vec3(0, 1, 1)), f - vec3(0, 1, 1));
+	float n111 = dot(perlin_random(i + vec3(1, 1, 1)), f - vec3(1, 1, 1));
+
+	// Mix the values together (Trilinear interpolation)
+	return mix(
+		mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+		mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
+		u.z
+	) + 0.5;
+}
+
+
+float fbm(vec3 p, int octaves, float amplitude, float frequency, float value) {
+	// https://godotshaders.com/snippet/fractal-brownian-motion-fbm/
+	for(int i = 0; i < octaves; i++) {
+		value += amplitude * noise(frequency * p);
+		amplitude *= 0.5;
+		frequency *= 2.0;
+	}
+
+	return value;
+} 
+
+float worley(vec2 uv, float columns, float rows) {
+	
+	vec2 index_uv = floor(vec2(uv.x * columns, uv.y * rows));
+	vec2 fract_uv = fract(vec2(uv.x * columns, uv.y * rows));
+	
+	float minimum_dist = 1.0;  
+	
+	for (int y= -worley_order; y <= worley_order; y++) {
+		for (int x= -worley_order; x <= worley_order; x++) {
+			vec2 neighbor = vec2(float(x),float(y));
+			vec3 val = random3(vec3(index_uv + neighbor, 0.0));
+			vec2 point = val.xy;
+			float weight = map(val.z, 0.0, 1.0, 1.0, float(worley_order));
+			
+			vec2 diff = neighbor + point - fract_uv;
+			float dist = length(diff) * weight;
+			minimum_dist = min(minimum_dist, dist);
+		}
+	}
+	
+	return minimum_dist;
+}
+
+float cloud(vec2 str_uv, float time_scale) {
+	float amplitude = 0.5;
+	float time = (TIME + time_offset) * overall_time_scale * time_scale;
+	// A tad inneficient since we're using 3D noise
+	float wave_noise = fbm(
+		vec3(
+			str_uv.x * noise_scale + time*scroll_time_scale, 
+			0.5, 
+			time*wave_time_scale
+		),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+
+	float detail_noise = fbm(
+		vec3(
+			(str_uv.x+100.0) * detail_noise_scale + time*detail_scroll_time_scale, 
+			(str_uv.y+100.0) * detail_noise_scale, 
+			time*wave_time_scale
+		),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+	
+	float worley_val = worley(
+		vec2(
+			str_uv.x*worley_scale + time*worley_scroll_time_scale, 
+			str_uv.y*worley_scale
+		),
+		10.0, 
+		10.0
+	);
+	detail_noise -= sqrt(worley_val)*worley_weight * 3.0 - 0.1;
+
+	float output;
+
+	float height = wave_noise*0.5 + str_uv.y*noise_y_stretch*0.5 + detail_noise*detail_noise_weight;
+
+	if (height > noise_threshold) {
+		float range = map(height, noise_threshold, 1.0, 0.0, 1.0);
+		output = range;
+	} else {
+		output = -1.0;
+	}
+
+	return output;
+}
+
+void fragment() {
+	vec2 str_uv = UV * uv_stretch + vec2(scroll, 0.0);
+	float cloud1 = cloud(str_uv, 1.0);
+	vec4 col;
+	
+	if (cloud1 < 0.0) {
+		//float cloud2 = cloud(str_uv + vec2(400.0, 0.0), 0.5);
+		//if (cloud2 < 0.0) {
+			//col = color_sky;
+		//} else {
+			//col = color_back;
+		//}
+		col = vec4(0.0,0.0,0.0,1.0);
+
+	} else {
+		//float d = 0.05;
+		//float c_left   = cloud(str_uv + vec2(-d, 0.0), 1.0);
+		//float c_right  = cloud(str_uv + vec2( d, 0.0), 1.0);
+		//float c_up     = cloud(str_uv + vec2(0.0, -d), 1.0);
+		//float c_down   = cloud(str_uv + vec2(0.0,  d), 1.0);
+		//
+		//float dx = (c_right - c_left) / (d * 2.0);
+		//float dy = (c_down - c_up) / (d * 2.0);
+		//
+		//vec3 normal = normalize(vec3(dx, dy, 1.0));
+		//
+		//vec3 light_dir = normalize(light_direction);
+		//float diff = dot(normal, light_dir);
+		float diff = cloud1;
+		
+		col = vec4(vec3(diff * 5.0), 1.0);;
+		//if (diff < cloud_shading_threshold) {
+		//} else {
+			//col = vec4(0.0, 0.0, 0.0, 1.0);
+		//}
+	}
+	//col = vec4(vec3(range * 10.0), 1.0);
+	COLOR = col;
+	//COLOR = vec4(vec3(diff), 1.0);
+}"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_pc0ej"]
+shader = SubResource("Shader_sv815")
+shader_parameter/scroll = 0.0
+shader_parameter/color_cloud = Color(0.8627451, 1, 0.972549, 1)
+shader_parameter/color_shading = Color(0.6509804, 0.9490196, 0.94509804, 1)
+shader_parameter/color_back = Color(0.3254902, 0.7372549, 0.8745098, 1)
+shader_parameter/color_sky = Color(0.29411766, 0.8, 0.9490196, 1)
+shader_parameter/uv_stretch = Vector2(1, 1)
+shader_parameter/noise_octaves = 3
+shader_parameter/noise_scale = 0.215
+shader_parameter/noise_frequency = 3.0
+shader_parameter/noise_value = -0.52
+shader_parameter/noise_threshold = 0.035
+shader_parameter/noise_y_stretch = 0.405
+shader_parameter/detail_noise_scale = 1.4
+shader_parameter/detail_noise_weight = 0.115
+shader_parameter/worley_order = 2
+shader_parameter/worley_scale = 1.675
+shader_parameter/worley_weight = 0.095
+shader_parameter/cloud_shading_threshold = 0.67
+shader_parameter/light_direction = Vector3(-1, 2.16, 1.32)
+shader_parameter/overall_time_scale = 2.0
+shader_parameter/scroll_time_scale = 0.008
+shader_parameter/detail_scroll_time_scale = 0.03
+shader_parameter/worley_scroll_time_scale = 0.045
+shader_parameter/wave_time_scale = 0.004
+shader_parameter/time_offset = 100.0
+
+[sub_resource type="Shader" id="Shader_pc0ej"]
+code = "shader_type canvas_item;
+
+uniform float scroll = 0.0;
+
+uniform vec4 color_cloud : source_color = vec4(1.0);
+uniform vec4 color_shading : source_color = vec4(vec3(0.8), 1.0);
+uniform vec4 color_back : source_color = vec4(vec3(0.7), 1.0);
+uniform vec4 color_sky : source_color = vec4(vec3(0.0, 1.0, 0.8), 1.0);
+
+uniform vec2 uv_stretch = vec2(3.478, 1.0);
+uniform vec2 uv_shift = vec2(0.0);
+
+uniform int noise_octaves = 3;
+uniform float noise_scale = 0.215;
+uniform float noise_frequency = 3.0;
+uniform float noise_value = -0.52;
+//uniform float noise_threshold = 0.05;
+uniform float noise_threshold = 0.035;
+uniform float noise_y_stretch = 0.405;
+
+uniform float detail_noise_scale = 1.4;
+uniform float detail_noise_weight = 0.115;
+
+uniform int worley_order = 2;
+uniform float worley_scale = 1.675;
+uniform float worley_weight = 0.095;
+
+uniform float cloud_shading_threshold = 0.67;
+uniform vec3 light_direction = vec3(-1.0, 2.16, 1.32);
+
+uniform float overall_time_scale = 1.0;
+uniform float scroll_time_scale = 0.008;
+uniform float detail_scroll_time_scale = 0.03;
+uniform float worley_scroll_time_scale = 0.045;
+uniform float wave_time_scale = 0.004;
+
+uniform float time_offset = 100.0;
+
+// 3D Random function: Returns a random gradient vector for a 3D point
+vec2 random2(vec2 uv) {
+	return vec2(fract(sin(dot(uv.xy,
+		vec2(12.9898,78.233))) * 43758.5453123));
+}
+
+vec3 random3(vec3 uv) {
+	return vec3(fract(sin(dot(uv.xyz,
+		vec3(12.9898,78.233, 324.123213))) * 43758.5453123));
+}
+
+float map(float value, float fromA, float fromB, float toA, float toB) {
+	return toA + ((value - fromA) / (fromB - fromA)) * (toB - toA);
+}
+
+
+
+vec3 perlin_random(vec3 p) {
+    p = vec3(
+        dot(p, vec3(127.1, 311.7, 74.7)),
+        dot(p, vec3(269.5, 183.3, 246.1)),
+        dot(p, vec3(113.5, 271.9, 124.6))
+    );
+    return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+
+float noise(vec3 p) {
+	// https://godotshaders.com/snippet/2d-noise/
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+
+	// Quintic interpolation curve
+	vec3 u = f * f * (3.0 - 2.0 * f);
+
+	// Calculate gradients for the 8 corners of the cube
+	float n000 = dot(perlin_random(i + vec3(0, 0, 0)), f - vec3(0, 0, 0));
+	float n100 = dot(perlin_random(i + vec3(1, 0, 0)), f - vec3(1, 0, 0));
+	float n010 = dot(perlin_random(i + vec3(0, 1, 0)), f - vec3(0, 1, 0));
+	float n110 = dot(perlin_random(i + vec3(1, 1, 0)), f - vec3(1, 1, 0));
+	float n001 = dot(perlin_random(i + vec3(0, 0, 1)), f - vec3(0, 0, 1));
+	float n101 = dot(perlin_random(i + vec3(1, 0, 1)), f - vec3(1, 0, 1));
+	float n011 = dot(perlin_random(i + vec3(0, 1, 1)), f - vec3(0, 1, 1));
+	float n111 = dot(perlin_random(i + vec3(1, 1, 1)), f - vec3(1, 1, 1));
+
+	// Mix the values together (Trilinear interpolation)
+	return mix(
+		mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+		mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
+		u.z
+	) + 0.5;
+}
+
+
+float fbm(vec3 p, int octaves, float amplitude, float frequency, float value) {
+	// https://godotshaders.com/snippet/fractal-brownian-motion-fbm/
+	for(int i = 0; i < octaves; i++) {
+		value += amplitude * noise(frequency * p);
+		amplitude *= 0.5;
+		frequency *= 2.0;
+	}
+
+	return value;
+} 
+
+float worley(vec2 uv, float columns, float rows) {
+	
+	vec2 index_uv = floor(vec2(uv.x * columns, uv.y * rows));
+	vec2 fract_uv = fract(vec2(uv.x * columns, uv.y * rows));
+	
+	float minimum_dist = 1.0;  
+	
+	for (int y= -worley_order; y <= worley_order; y++) {
+		for (int x= -worley_order; x <= worley_order; x++) {
+			vec2 neighbor = vec2(float(x),float(y));
+			vec3 val = random3(vec3(index_uv + neighbor, 0.0));
+			vec2 point = val.xy;
+			float weight = map(val.z, 0.0, 1.0, 1.0, float(worley_order));
+			
+			vec2 diff = neighbor + point - fract_uv;
+			float dist = length(diff) * weight;
+			minimum_dist = min(minimum_dist, dist);
+		}
+	}
+	
+	return minimum_dist;
+}
+
+float cloud(vec2 str_uv, float time_scale) {
+	float amplitude = 0.5;
+	float time = (TIME + time_offset) * overall_time_scale * time_scale;
+	// A tad inneficient since we're using 3D noise
+	float wave_noise = fbm(
+		vec3(
+			str_uv.x * noise_scale + time*scroll_time_scale, 
+			0.5, 
+			time*wave_time_scale
+		),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+
+	float detail_noise = fbm(
+		vec3(
+			(str_uv.x+100.0) * detail_noise_scale + time*detail_scroll_time_scale, 
+			(str_uv.y+100.0) * detail_noise_scale, 
+			time*wave_time_scale
+		),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+	
+	float worley_val = worley(
+		vec2(
+			str_uv.x*worley_scale + time*worley_scroll_time_scale, 
+			str_uv.y*worley_scale
+		),
+		10.0, 
+		10.0
+	);
+	detail_noise -= sqrt(worley_val)*worley_weight * 3.0 - 0.1;
+
+	float output;
+
+	float height = wave_noise*0.5 + str_uv.y*noise_y_stretch*0.5 + detail_noise*detail_noise_weight;
+
+	if (height > noise_threshold) {
+		float range = map(height, noise_threshold, 1.0, 0.0, 1.0);
+		output = range;
+	} else {
+		output = -1.0;
+	}
+
+	return output;
+}
+
+void fragment() {
+	vec2 str_uv = UV * uv_stretch + vec2(scroll, 0.0) + uv_shift;
+	float cloud1 = cloud(str_uv, 1.0);
+	vec4 col;
+	
+	if (cloud1 < 0.0) {
+		//float cloud2 = cloud(str_uv + vec2(400.0, 0.0), 0.5);
+		//if (cloud2 < 0.0) {
+			//col = color_sky;
+		//} else {
+			//col = color_back;
+		//}
+		col = vec4(0.0,0.0,0.0,1.0);
+
+	} else {
+		//float d = 0.05;
+		//float c_left   = cloud(str_uv + vec2(-d, 0.0), 1.0);
+		//float c_right  = cloud(str_uv + vec2( d, 0.0), 1.0);
+		//float c_up     = cloud(str_uv + vec2(0.0, -d), 1.0);
+		//float c_down   = cloud(str_uv + vec2(0.0,  d), 1.0);
+		//
+		//float dx = (c_right - c_left) / (d * 2.0);
+		//float dy = (c_down - c_up) / (d * 2.0);
+		//
+		//vec3 normal = normalize(vec3(dx, dy, 1.0));
+		//
+		//vec3 light_dir = normalize(light_direction);
+		//float diff = dot(normal, light_dir);
+		float diff = cloud1;
+		
+		col = vec4(vec3(diff * 5.0), 1.0);;
+		//if (diff < cloud_shading_threshold) {
+		//} else {
+			//col = vec4(0.0, 0.0, 0.0, 1.0);
+		//}
+	}
+	//col = vec4(vec3(range * 10.0), 1.0);
+	COLOR = col;
+	//COLOR = vec4(vec3(diff), 1.0);
+}"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_j4qy6"]
+shader = SubResource("Shader_pc0ej")
+shader_parameter/scroll = 0.0
+shader_parameter/color_cloud = Color(0.8627451, 1, 0.972549, 1)
+shader_parameter/color_shading = Color(0.6509804, 0.9490196, 0.94509804, 1)
+shader_parameter/color_back = Color(0.3254902, 0.7372549, 0.8745098, 1)
+shader_parameter/color_sky = Color(0.29411766, 0.8, 0.9490196, 1)
+shader_parameter/uv_stretch = Vector2(0.1, 0.1)
+shader_parameter/uv_shift = Vector2(0, 0.63)
+shader_parameter/noise_octaves = 3
+shader_parameter/noise_scale = 0.215
+shader_parameter/noise_frequency = 3.0
+shader_parameter/noise_value = -0.52
+shader_parameter/noise_threshold = 0.035
+shader_parameter/noise_y_stretch = 0.405
+shader_parameter/detail_noise_scale = 1.4
+shader_parameter/detail_noise_weight = 0.115
+shader_parameter/worley_order = 2
+shader_parameter/worley_scale = 1.675
+shader_parameter/worley_weight = 0.095
+shader_parameter/cloud_shading_threshold = 0.67
+shader_parameter/light_direction = Vector3(-1, 2.16, 1.32)
+shader_parameter/overall_time_scale = 2.0
+shader_parameter/scroll_time_scale = 0.008
+shader_parameter/detail_scroll_time_scale = 0.03
+shader_parameter/worley_scroll_time_scale = 0.045
+shader_parameter/wave_time_scale = 0.004
+shader_parameter/time_offset = 100.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_esv3p"]
+shader = ExtResource("5_j4qy6")
+shader_parameter/scroll = 0.0
+shader_parameter/color_cloud = Color(0.8627451, 1, 0.972549, 1)
+shader_parameter/color_shading = Color(0.6509804, 0.9490196, 0.94509804, 1)
+shader_parameter/color_back = Color(0.3254902, 0.7372549, 0.8745098, 1)
+shader_parameter/color_sky = Color(0.29411766, 0.8, 0.9490196, 1)
+shader_parameter/uv_stretch = Vector2(1, 1)
+shader_parameter/noise_octaves = 3
+shader_parameter/noise_scale = 0.215
+shader_parameter/noise_frequency = 3.0
+shader_parameter/noise_value = -0.52
+shader_parameter/noise_threshold = 0.035
+shader_parameter/noise_y_stretch = 0.405
+shader_parameter/detail_noise_scale = 1.4
+shader_parameter/detail_noise_weight = 0.115
+shader_parameter/worley_order = 2
+shader_parameter/worley_scale = 1.675
+shader_parameter/worley_weight = 0.095
+shader_parameter/cloud_shading_threshold = 0.67
+shader_parameter/light_direction = Vector3(-1, 2.16, 1.32)
+shader_parameter/overall_time_scale = 2.0
+shader_parameter/scroll_time_scale = 0.008
+shader_parameter/detail_scroll_time_scale = 0.03
+shader_parameter/worley_scroll_time_scale = 0.045
+shader_parameter/wave_time_scale = 0.004
+shader_parameter/time_offset = 100.0
+
+[sub_resource type="Shader" id="Shader_hqmtv"]
+code = "shader_type canvas_item;
+
+uniform float scroll = 0.0;
+
+uniform vec4 color_cloud : source_color = vec4(1.0);
+uniform vec4 color_shading : source_color = vec4(vec3(0.8), 1.0);
+uniform vec4 color_back : source_color = vec4(vec3(0.7), 1.0);
+uniform vec4 color_sky : source_color = vec4(vec3(0.0, 1.0, 0.8), 1.0);
+
+uniform vec2 uv_stretch = vec2(3.478, 1.0);
+
+uniform int noise_octaves = 3;
+uniform float noise_scale = 0.215;
+uniform float noise_frequency = 3.0;
+uniform float noise_value = -0.52;
+//uniform float noise_threshold = 0.05;
+uniform float noise_threshold = 0.035;
+uniform float noise_y_stretch = 0.405;
+
+uniform float detail_noise_scale = 1.4;
+uniform float detail_noise_weight = 0.115;
+
+uniform int worley_order = 2;
+uniform float worley_scale = 1.675;
+uniform float worley_weight = 0.095;
+
+uniform float cloud_shading_threshold = 0.67;
+uniform vec3 light_direction = vec3(-1.0, 2.16, 1.32);
+
+uniform float overall_time_scale = 1.0;
+uniform float scroll_time_scale = 0.008;
+uniform float detail_scroll_time_scale = 0.03;
+uniform float worley_scroll_time_scale = 0.045;
+uniform float wave_time_scale = 0.004;
+
+uniform float time_offset = 100.0;
+
+// 3D Random function: Returns a random gradient vector for a 3D point
+vec2 random2(vec2 uv) {
+	return vec2(fract(sin(dot(uv.xy,
+		vec2(12.9898,78.233))) * 43758.5453123));
+}
+
+vec3 random3(vec3 p) {
+	p = vec3(
+		dot(p, vec3(127.1, 311.7, 74.7)),
+		dot(p, vec3(269.5, 183.3, 246.1)),
+		dot(p, vec3(113.5, 271.9, 124.6))
+	);
+	return fract(sin(p) * 43758.5453123);
+}
+
+float map(float value, float fromA, float fromB, float toA, float toB) {
+	return toA + ((value - fromA) / (fromB - fromA)) * (toB - toA);
+}
+
+
+
+vec3 perlin_random(vec3 p) {
+    p = vec3(
+        dot(p, vec3(127.1, 311.7, 74.7)),
+        dot(p, vec3(269.5, 183.3, 246.1)),
+        dot(p, vec3(113.5, 271.9, 124.6))
+    );
+    return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+
+float noise(vec3 p) {
+	// https://godotshaders.com/snippet/2d-noise/
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+
+	// Quintic interpolation curve
+	vec3 u = f * f * (3.0 - 2.0 * f);
+
+	// Calculate gradients for the 8 corners of the cube
+	float n000 = dot(perlin_random(i + vec3(0, 0, 0)), f - vec3(0, 0, 0));
+	float n100 = dot(perlin_random(i + vec3(1, 0, 0)), f - vec3(1, 0, 0));
+	float n010 = dot(perlin_random(i + vec3(0, 1, 0)), f - vec3(0, 1, 0));
+	float n110 = dot(perlin_random(i + vec3(1, 1, 0)), f - vec3(1, 1, 0));
+	float n001 = dot(perlin_random(i + vec3(0, 0, 1)), f - vec3(0, 0, 1));
+	float n101 = dot(perlin_random(i + vec3(1, 0, 1)), f - vec3(1, 0, 1));
+	float n011 = dot(perlin_random(i + vec3(0, 1, 1)), f - vec3(0, 1, 1));
+	float n111 = dot(perlin_random(i + vec3(1, 1, 1)), f - vec3(1, 1, 1));
+
+	// Mix the values together (Trilinear interpolation)
+	return mix(
+		mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+		mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
+		u.z
+	) + 0.5;
+}
+
+
+float fbm(vec3 p, int octaves, float amplitude, float frequency, float value) {
+	// https://godotshaders.com/snippet/fractal-brownian-motion-fbm/
+	for(int i = 0; i < octaves; i++) {
+		value += amplitude * noise(frequency * p);
+		amplitude *= 0.5;
+		frequency *= 2.0;
+	}
+
+	return value;
+} 
+
+float worley(vec2 uv, float columns, float rows) {
+	
+	vec2 index_uv = floor(vec2(uv.x * columns, uv.y * rows));
+	vec2 fract_uv = fract(vec2(uv.x * columns, uv.y * rows));
+	
+	float minimum_dist = 1.0;  
+	
+	for (int y= -worley_order; y <= worley_order; y++) {
+		for (int x= -worley_order; x <= worley_order; x++) {
+			vec2 neighbor = vec2(float(x),float(y));
+			vec3 val = random3(vec3(index_uv + neighbor, 0.0));
+			vec2 point = val.xy;
+			float weight = map(val.z, 0.0, 1.0, 1.0, float(worley_order));
+			
+			vec2 diff = neighbor + point - fract_uv;
+			float dist = length(diff) * weight;
+			minimum_dist = min(minimum_dist, dist);
+		}
+	}
+	
+	return minimum_dist;
+}
+
+float cloud(vec2 str_uv, float time_scale) {
+	float amplitude = 0.5;
+	float time = (TIME + time_offset) * overall_time_scale * time_scale;
+	// A tad inneficient since we're using 3D noise
+	float wave_noise = fbm(
+		vec3(
+			str_uv.x * noise_scale + time*scroll_time_scale, 
+			0.5, 
+			time*wave_time_scale
+		),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+
+	float detail_noise = fbm(
+		vec3(
+			(str_uv.x+100.0) * detail_noise_scale + time*detail_scroll_time_scale, 
+			(str_uv.y+100.0) * detail_noise_scale, 
+			time*wave_time_scale
+		),
+		noise_octaves, amplitude, noise_frequency, noise_value
+	);
+	
+	float worley_val = worley(
+		vec2(
+			str_uv.x*worley_scale + time*worley_scroll_time_scale, 
+			str_uv.y*worley_scale
+		),
+		10.0, 
+		10.0
+	);
+	detail_noise -= sqrt(worley_val)*worley_weight;
+
+	float output;
+
+	//float height = wave_noise*0.5 + str_uv.y*noise_y_stretch*0.5 + detail_noise*detail_noise_weight;
+	float height = worley_val;
+
+	if (height > noise_threshold) {
+		float range = map(height, noise_threshold, 1.0, 0.0, 1.0);
+		output = range;
+	} else {
+		output = -1.0;
+	}
+
+	return output;
+}
+
+void fragment() {
+	vec2 str_uv = UV * uv_stretch + vec2(scroll, 0.0);
+	float cloud1 = cloud(str_uv, 1.0);
+	vec4 col;
+	
+	col = vec4(vec3(1.0 - cloud1), 1.0);
+	COLOR = col;
+}"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_sv815"]
+shader = SubResource("Shader_hqmtv")
+shader_parameter/scroll = 0.0
+shader_parameter/color_cloud = Color(0.8627451, 1, 0.972549, 1)
+shader_parameter/color_shading = Color(0.6509804, 0.9490196, 0.94509804, 1)
+shader_parameter/color_back = Color(0.3254902, 0.7372549, 0.8745098, 1)
+shader_parameter/color_sky = Color(0.29411766, 0.8, 0.9490196, 1)
+shader_parameter/uv_stretch = Vector2(1, 1)
+shader_parameter/noise_octaves = 3
+shader_parameter/noise_scale = 0.215
+shader_parameter/noise_frequency = 3.0
+shader_parameter/noise_value = -0.52
+shader_parameter/noise_threshold = 0.035
+shader_parameter/noise_y_stretch = 0.405
+shader_parameter/detail_noise_scale = 1.4
+shader_parameter/detail_noise_weight = 0.115
+shader_parameter/worley_order = 2
+shader_parameter/worley_scale = 1.675
+shader_parameter/worley_weight = 0.095
+shader_parameter/cloud_shading_threshold = 0.67
+shader_parameter/light_direction = Vector3(-1, 2.16, 1.32)
+shader_parameter/overall_time_scale = 2.0
+shader_parameter/scroll_time_scale = 0.008
+shader_parameter/detail_scroll_time_scale = 0.03
+shader_parameter/worley_scroll_time_scale = 0.045
+shader_parameter/wave_time_scale = 0.004
+shader_parameter/time_offset = 100.0
+
+[sub_resource type="LabelSettings" id="LabelSettings_g4v7s"]
+font = ExtResource("6_sv815")
+font_size = 33
+
+[sub_resource type="LabelSettings" id="LabelSettings_j4qy6"]
+font = ExtResource("6_sv815")
+font_size = 26
+
+[sub_resource type="LabelSettings" id="LabelSettings_dc45c"]
+font = ExtResource("6_sv815")
+font_size = 28
+font_color = Color(0.31135654, 0.31135657, 0.31135654, 1)
+
+[node name="Node" type="Node2D" unique_id=796218376]
+script = ExtResource("1_d2h27")
+
+[node name="Water8" type="TextureRect" parent="." unique_id=444517171]
+z_index = -20
+material = SubResource("ShaderMaterial_fxgpb")
+custom_minimum_size = Vector2(0, 22.97)
+offset_left = -18.0
+offset_top = -45.0
+offset_right = 2243.0
+offset_bottom = 888.0
+texture = ExtResource("2_ei3w5")
+stretch_mode = 1
+
+[node name="Line2D" type="Line2D" parent="." unique_id=467893461]
+z_index = -1
+texture_repeat = 2
+material = SubResource("ShaderMaterial_mpxm1")
+position = Vector2(57, 122)
+points = PackedVector2Array(142, 91, 240, 91)
+texture = ExtResource("4_b7f7a")
+texture_mode = 1
+
+[node name="Line2D4" type="Line2D" parent="." unique_id=723704593]
+z_index = -1
+texture_repeat = 2
+material = SubResource("ShaderMaterial_mpxm1")
+position = Vector2(20, 122)
+points = PackedVector2Array(313, 242, 350, 163)
+texture = ExtResource("4_b7f7a")
+texture_mode = 1
+
+[node name="Line2D5" type="Line2D" parent="." unique_id=1183228912]
+z_index = -1
+texture_repeat = 2
+material = SubResource("ShaderMaterial_mpxm1")
+position = Vector2(254, 122)
+points = PackedVector2Array(319, 242, 350, 163)
+texture = ExtResource("4_b7f7a")
+texture_mode = 1
+
+[node name="Line2D2" type="Line2D" parent="." unique_id=1783451203]
+z_index = -1
+texture_repeat = 2
+material = SubResource("ShaderMaterial_mpxm1")
+position = Vector2(57, 122)
+points = PackedVector2Array(384, 91, 476, 91)
+texture = ExtResource("4_b7f7a")
+texture_mode = 1
+
+[node name="Line2D3" type="Line2D" parent="." unique_id=774796548]
+z_index = -1
+texture_repeat = 2
+material = SubResource("ShaderMaterial_mpxm1")
+position = Vector2(25, 122)
+points = PackedVector2Array(705, 91, 848, 2)
+texture = ExtResource("4_b7f7a")
+texture_mode = 1
+
+[node name="Line2D6" type="Line2D" parent="." unique_id=614777104]
+z_index = -1
+texture_repeat = 2
+material = SubResource("ShaderMaterial_mpxm1")
+position = Vector2(25, 122)
+points = PackedVector2Array(705, 91, 844, 235)
+texture = ExtResource("4_b7f7a")
+texture_mode = 1
+
+[node name="Line2D8" type="Line2D" parent="." unique_id=36571736]
+z_index = -1
+texture_repeat = 2
+material = SubResource("ShaderMaterial_mpxm1")
+position = Vector2(25, 122)
+points = PackedVector2Array(989, 235, 1138, 235)
+texture = ExtResource("4_b7f7a")
+texture_mode = 1
+
+[node name="Line2D10" type="Line2D" parent="." unique_id=74928503]
+z_index = -1
+texture_repeat = 2
+material = SubResource("ShaderMaterial_mpxm1")
+position = Vector2(25, 122)
+points = PackedVector2Array(1278, 235, 1365, 125)
+texture = ExtResource("4_b7f7a")
+texture_mode = 1
+
+[node name="Line2D13" type="Line2D" parent="." unique_id=517553330]
+z_index = -1
+texture_repeat = 2
+material = SubResource("ShaderMaterial_mpxm1")
+position = Vector2(-25, 122)
+points = PackedVector2Array(1560, 126, 1640, 126)
+texture = ExtResource("4_b7f7a")
+texture_mode = 1
+
+[node name="Line2D14" type="Line2D" parent="." unique_id=439204518]
+z_index = -1
+texture_repeat = 2
+material = SubResource("ShaderMaterial_mpxm1")
+position = Vector2(-73, 122)
+points = PackedVector2Array(1829, 126, 1908, 126)
+texture = ExtResource("4_b7f7a")
+texture_mode = 1
+
+[node name="Line2D12" type="Line2D" parent="." unique_id=1382929112]
+z_index = -1
+texture_repeat = 2
+material = SubResource("ShaderMaterial_mpxm1")
+position = Vector2(-73, 122)
+points = PackedVector2Array(1703, 275, 1763, 189)
+texture = ExtResource("4_b7f7a")
+texture_mode = 1
+
+[node name="Line2D11" type="Line2D" parent="." unique_id=1852957833]
+z_index = -1
+texture_repeat = 2
+material = SubResource("ShaderMaterial_mpxm1")
+position = Vector2(25, 122)
+points = PackedVector2Array(1278, -5, 1362, 123)
+texture = ExtResource("4_b7f7a")
+texture_mode = 1
+
+[node name="Line2D9" type="Line2D" parent="." unique_id=549226248]
+z_index = -1
+texture_repeat = 2
+material = SubResource("ShaderMaterial_mpxm1")
+position = Vector2(25, -117)
+points = PackedVector2Array(989, 235, 1277, 235)
+texture = ExtResource("4_b7f7a")
+texture_mode = 1
+
+[node name="Line2D7" type="Line2D" parent="." unique_id=2147303250]
+z_index = -1
+texture_repeat = 2
+material = SubResource("ShaderMaterial_mpxm1")
+position = Vector2(117, 122)
+points = PackedVector2Array(560, 91, 619, 91)
+texture = ExtResource("4_b7f7a")
+texture_mode = 1
+
+[node name="Camera2D" type="Camera2D" parent="." unique_id=1458169666]
+position = Vector2(1109, 419)
+zoom = Vector2(0.295, 0.295)
+
+[node name="Node2D" type="Node2D" parent="." unique_id=840522424]
+z_index = 3
+position = Vector2(57, 123)
+
+[node name="Water" type="ColorRect" parent="Node2D" unique_id=1226412878]
+z_index = -20
+material = SubResource("ShaderMaterial_ei3w5")
+custom_minimum_size = Vector2(0, 22.97)
+offset_top = 16.0
+offset_right = 142.0
+offset_bottom = 158.0
+
+[node name="Water3" type="ColorRect" parent="Node2D" unique_id=1857064095]
+z_index = -20
+material = SubResource("ShaderMaterial_b7f7a")
+custom_minimum_size = Vector2(0, 22.97)
+offset_left = 214.0
+offset_top = 243.0
+offset_right = 356.0
+offset_bottom = 385.0
+
+[node name="Water5" type="ColorRect" parent="Node2D" unique_id=652045802]
+z_index = -20
+material = SubResource("ShaderMaterial_hqmtv")
+custom_minimum_size = Vector2(0, 22.97)
+offset_left = 817.0
+offset_top = -78.0
+offset_right = 959.0
+offset_bottom = 64.0
+
+[node name="Water11" type="ColorRect" parent="Node2D" unique_id=707845272]
+z_index = -20
+material = SubResource("ShaderMaterial_iql74")
+custom_minimum_size = Vector2(0, 22.97)
+offset_left = 1332.0
+offset_top = 45.0
+offset_right = 1474.0
+offset_bottom = 187.0
+
+[node name="Water12" type="ColorRect" parent="Node2D" unique_id=1418200142]
+z_index = -20
+material = SubResource("ShaderMaterial_q5ncl")
+custom_minimum_size = Vector2(0, 22.97)
+offset_left = 1557.0
+offset_top = 45.0
+offset_right = 1699.0
+offset_bottom = 187.0
+
+[node name="Water13" type="ColorRect" parent="Node2D" unique_id=698647354]
+z_index = -20
+material = SubResource("ShaderMaterial_g2hyk")
+custom_minimum_size = Vector2(0, 22.97)
+offset_left = 1504.0
+offset_top = 274.0
+offset_right = 1646.0
+offset_bottom = 416.0
+
+[node name="Water8" type="ColorRect" parent="Node2D" unique_id=805638588]
+z_index = -20
+material = SubResource("ShaderMaterial_4rc1q")
+custom_minimum_size = Vector2(0, 22.97)
+offset_left = 813.0
+offset_top = 154.0
+offset_right = 955.0
+offset_bottom = 296.0
+
+[node name="Water10" type="ColorRect" parent="Node2D" unique_id=634776629]
+z_index = -20
+material = SubResource("ShaderMaterial_e4m8i")
+custom_minimum_size = Vector2(0, 22.97)
+offset_left = 1107.0
+offset_top = 152.0
+offset_right = 1249.0
+offset_bottom = 294.0
+
+[node name="Water6" type="ColorRect" parent="Node2D" unique_id=1811231487]
+z_index = -20
+material = SubResource("ShaderMaterial_d2h27")
+custom_minimum_size = Vector2(0, 22.97)
+offset_left = 241.0
+offset_top = 19.0
+offset_right = 383.0
+offset_bottom = 161.0
+
+[node name="Water7" type="ColorRect" parent="Node2D" unique_id=898782931]
+z_index = -20
+material = SubResource("ShaderMaterial_pc0ej")
+custom_minimum_size = Vector2(0, 22.97)
+offset_left = 476.0
+offset_top = 21.0
+offset_right = 618.0
+offset_bottom = 163.0
+
+[node name="Water9" type="ColorRect" parent="Node2D" unique_id=1826624934]
+z_index = -20
+material = SubResource("ShaderMaterial_j4qy6")
+custom_minimum_size = Vector2(0, 22.97)
+offset_left = 976.0
+offset_top = 350.0
+offset_right = 1050.0
+offset_bottom = 424.0
+
+[node name="Water2" type="ColorRect" parent="Node2D" unique_id=2023823761]
+z_index = -20
+material = SubResource("ShaderMaterial_esv3p")
+custom_minimum_size = Vector2(0, 22.97)
+offset_left = 1777.0
+offset_top = -51.0
+offset_right = 2115.0
+offset_bottom = 287.0
+
+[node name="Water4" type="ColorRect" parent="Node2D" unique_id=1240930828]
+z_index = -20
+material = SubResource("ShaderMaterial_sv815")
+custom_minimum_size = Vector2(0, 22.97)
+offset_left = 453.0
+offset_top = 243.0
+offset_right = 595.0
+offset_bottom = 385.0
+
+[node name="Label" type="Label" parent="." unique_id=610496782]
+offset_left = 51.0
+offset_top = 290.0
+offset_right = 204.0
+offset_bottom = 361.0
+text = "1D noise"
+label_settings = SubResource("LabelSettings_g4v7s")
+horizontal_alignment = 1
+
+[node name="Label2" type="Label" parent="." unique_id=1604565331]
+offset_left = 440.0
+offset_top = 520.0
+offset_right = 738.0
+offset_bottom = 554.0
+text = "worley noise"
+label_settings = SubResource("LabelSettings_g4v7s")
+horizontal_alignment = 1
+
+[node name="Label8" type="Label" parent="." unique_id=765968843]
+offset_left = 786.0
+offset_top = 435.0
+offset_right = 1084.0
+offset_bottom = 469.0
+text = "Shading"
+label_settings = SubResource("LabelSettings_g4v7s")
+horizontal_alignment = 1
+
+[node name="Label13" type="Label" parent="." unique_id=382174617]
+offset_left = 1138.0
+offset_top = 433.0
+offset_right = 1332.0
+offset_bottom = 467.0
+text = "Threshold"
+label_settings = SubResource("LabelSettings_g4v7s")
+horizontal_alignment = 1
+
+[node name="Label14" type="Label" parent="." unique_id=2132343070]
+offset_left = 1366.0
+offset_top = 322.0
+offset_right = 1560.0
+offset_bottom = 356.0
+text = "Combine"
+label_settings = SubResource("LabelSettings_g4v7s")
+horizontal_alignment = 1
+
+[node name="Label17" type="Label" parent="." unique_id=1601969218]
+offset_left = 1888.0
+offset_top = 428.0
+offset_right = 2103.0
+offset_bottom = 462.0
+text = "Color palette"
+label_settings = SubResource("LabelSettings_g4v7s")
+horizontal_alignment = 1
+
+[node name="Label15" type="Label" parent="." unique_id=1045997245]
+offset_left = 1499.0
+offset_top = 551.0
+offset_right = 1763.0
+offset_bottom = 585.0
+text = "Background layer"
+label_settings = SubResource("LabelSettings_g4v7s")
+horizontal_alignment = 1
+
+[node name="Label6" type="Label" parent="." unique_id=1562268333]
+offset_left = 849.0
+offset_top = 197.0
+offset_right = 1039.0
+offset_bottom = 231.0
+text = "Threshold"
+label_settings = SubResource("LabelSettings_g4v7s")
+horizontal_alignment = 1
+
+[node name="Label4" type="Label" parent="." unique_id=1926542273]
+offset_left = 440.0
+offset_top = 569.0
+offset_right = 738.0
+offset_bottom = 716.0
+text = "gives it a bubbly
+cloudy edge
+
+also scrolls at a 
+different speed"
+label_settings = SubResource("LabelSettings_j4qy6")
+horizontal_alignment = 1
+
+[node name="Label10" type="Label" parent="." unique_id=930511592]
+offset_left = 738.0
+offset_top = 482.0
+offset_right = 1036.0
+offset_bottom = 539.0
+text = "samples the previous
+texture at 4 points"
+label_settings = SubResource("LabelSettings_j4qy6")
+horizontal_alignment = 1
+
+[node name="Label11" type="Label" parent="." unique_id=637564611]
+offset_left = 790.0
+offset_top = 560.0
+offset_right = 1088.0
+offset_bottom = 647.0
+text = "computes a rough slope
+(= where the texture
+is \"sloped\" towards)"
+label_settings = SubResource("LabelSettings_j4qy6")
+horizontal_alignment = 1
+
+[node name="Label16" type="Label" parent="." unique_id=1249000611]
+offset_left = 1474.0
+offset_top = 598.0
+offset_right = 1786.0
+offset_bottom = 685.0
+text = "Same technique as before
+without shading"
+label_settings = SubResource("LabelSettings_j4qy6")
+horizontal_alignment = 1
+
+[node name="Label18" type="Label" parent="." unique_id=1021686590]
+offset_left = 1841.0
+offset_top = 471.0
+offset_right = 2153.0
+offset_bottom = 498.0
+text = "Done!"
+label_settings = SubResource("LabelSettings_j4qy6")
+horizontal_alignment = 1
+
+[node name="Label12" type="Label" parent="." unique_id=2088751079]
+offset_left = 790.0
+offset_top = 671.0
+offset_right = 1102.0
+offset_bottom = 788.0
+text = "then compares it to the
+direction of the sun
+to get the shading color
+(dot product) "
+label_settings = SubResource("LabelSettings_j4qy6")
+horizontal_alignment = 1
+
+[node name="Label5" type="Label" parent="." unique_id=43473692]
+offset_left = 193.0
+offset_top = 567.0
+offset_right = 491.0
+offset_bottom = 714.0
+text = "for a more
+detailed edge
+
+scrolls at a 
+different speed"
+label_settings = SubResource("LabelSettings_j4qy6")
+horizontal_alignment = 1
+
+[node name="Label7" type="Label" parent="." unique_id=837830145]
+offset_left = 24.0
+offset_top = 335.0
+offset_right = 228.0
+offset_bottom = 452.0
+text = "i scroll both
+the UV as well
+as the noise at
+diferent speeds"
+label_settings = SubResource("LabelSettings_j4qy6")
+horizontal_alignment = 1
+
+[node name="Label3" type="Label" parent="." unique_id=744163848]
+offset_left = 249.0
+offset_top = 521.0
+offset_right = 447.0
+offset_bottom = 555.0
+text = "2D noise"
+label_settings = SubResource("LabelSettings_g4v7s")
+horizontal_alignment = 1
+
+[node name="Label9" type="Label" parent="." unique_id=645350998]
+offset_left = 1697.0
+offset_top = 17.0
+offset_right = 2173.0
+offset_bottom = 66.0
+text = "Original by yolwoocle / No AI used"
+label_settings = SubResource("LabelSettings_dc45c")
+horizontal_alignment = 2
+vertical_alignment = 2
+
+[node name="Colorize24DpD16d6aFill0Wght400Grad0Opsz24" type="Sprite2D" parent="." unique_id=791728255]
+position = Vector2(1075, 489)
+texture = ExtResource("7_ei3w5")
+
+[node name="Colorize24DpD16d6aFill0Wght400Grad0Opsz25" type="Sprite2D" parent="." unique_id=894855535]
+position = Vector2(1091, 505)
+texture = ExtResource("7_ei3w5")
+
+[node name="Colorize24DpD16d6aFill0Wght400Grad0Opsz26" type="Sprite2D" parent="." unique_id=1425710432]
+position = Vector2(1064, 532)
+rotation = 3.1415927
+texture = ExtResource("7_ei3w5")
+
+[node name="Colorize24DpD16d6aFill0Wght400Grad0Opsz27" type="Sprite2D" parent="." unique_id=2076071224]
+position = Vector2(1048, 516)
+rotation = 3.1415927
+texture = ExtResource("7_ei3w5")
