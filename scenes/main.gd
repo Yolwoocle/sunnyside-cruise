@@ -11,6 +11,7 @@ var started = false
 func _ready() -> void:
 	start_canvas_layer.show()
 	bike.is_static = true
+	start()
 
 
 func _process(delta: float) -> void:
@@ -26,18 +27,21 @@ func _input(event: InputEvent) -> void:
 
 func start():
 	started = true
+	iris.hide_text()
+	var mat: ShaderMaterial = iris.material
+	mat.set_shader_parameter("radius", 600)
+	return
 	
 	var tween = create_tween()
 	tween.set_ease(Tween.EASE_IN_OUT)
 	tween.set_trans(Tween.TRANS_CUBIC)
 	
-	var mat: ShaderMaterial = iris.material
 	# Hide text
 	tween.tween_callback(func(): iris.hide_text())
 	tween.tween_interval(1.0)
 	
 	# Start music
-	tween.tween_callback(func(): music_player.play())
+	#tween.tween_callback(func(): music_player.play())
 	
 	# Open iris
 	tween.tween_method(
@@ -57,3 +61,4 @@ func start():
 		60, 600, 0.75
 	)
 	tween.tween_callback(func(): pause_layer.can_pause = true)
+	

@@ -233,11 +233,12 @@ func generate_grass():
 
 
 func generate_butterflies():
-	var n = randi_range(min_butterflies, max_butterflies)
-	for i in n:
-		var curve = spawn_curve.curve
-		var point = curve.sample_baked(randf() * curve.get_baked_length())
-		var offset = Vector2(0.0, -randf_range(0.0, butterfly_spawn_range))
-		var butterfly = preload("res://scenes/butterfly.tscn").instantiate()
-		butterfly.position = point + offset
-		add_child(butterfly)
+	pass
+	#var n = randi_range(min_butterflies, max_butterflies)
+	#for i in n:
+	#	var curve = spawn_curve.curve
+	#	var point = curve.sample_baked(randf() * curve.get_baked_length())
+	#	var offset = Vector2(0.0, -randf_range(0.0, butterfly_spawn_range))
+	#	var butterfly = preload("res://scenes/butterfly.tscn").instantiate()
+	#	butterfly.position = point + offset
+	#	add_child(butterfly)

@@ -44,7 +44,6 @@ shape = SubResource("WorldBoundaryShape2D_jlxis")
 
 [node name="Bike" parent="." unique_id=949065327 instance=ExtResource("2_vy082")]
 position = Vector2(171, 241)
-advance_force = 2000
 
 [node name="LegFront" type="RigidBody2D" parent="." unique_id=2041891162]
 visible = false
