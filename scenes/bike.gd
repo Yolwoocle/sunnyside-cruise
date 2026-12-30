@@ -45,7 +45,8 @@ func _physics_process(delta: float) -> void:
 	
 	previous_wheel_rotation = back_wheel.rotation
 	
-	wheel_sound.volume_linear = clamp(remap(body.linear_velocity.length(), 0.0, rolling_sfx_velocity_cap, 0.0, 1.0), 0.0, 1.0)
+	var speed_range = remap(body.linear_velocity.length(), 0.0, rolling_sfx_velocity_cap, 0.0, 1.0)
+	wheel_sound.volume_linear = clamp(speed_range, 0.0, 1.0)
 	
 	blink_timer -= delta 
 	if blink_timer < 0.0:

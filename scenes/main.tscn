@@ -13,6 +13,7 @@
 [ext_resource type="PackedScene" uid="uid://dq2owi4hj8os7" path="res://scenes/bike.tscn" id="7_o6xl0"]
 [ext_resource type="Script" uid="uid://bx64j4nkk1lo8" path="res://scenes/camera_2d.gd" id="8_tipki"]
 [ext_resource type="Script" uid="uid://dxrmc4qhxnqpw" path="res://scenes/iris.gd" id="10_choun"]
+[ext_resource type="Shader" uid="uid://ddywo5h6nop4c" path="res://scenes/outline_text.gdshader" id="14_0ld40"]
 [ext_resource type="Script" uid="uid://bhu1frss30u47" path="res://scenes/pause_layer.gd" id="14_a8y0u"]
 [ext_resource type="Texture2D" uid="uid://d54jetsbvm1g" path="res://assets/ui_slider_grabber.png" id="15_muem4"]
 [ext_resource type="Texture2D" uid="uid://dce54vdj52m2m" path="res://assets/ui_slider_bg.png" id="16_dp3eg"]
@@ -91,6 +92,11 @@ font_size = 32
 
 [sub_resource type="LabelSettings" id="LabelSettings_g4v7s"]
 font = ExtResource("7_eb6dy")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_0ld40"]
+shader = ExtResource("14_0ld40")
+shader_parameter/outline_color = Color(0, 0, 0, 1)
+shader_parameter/alpha = 1.0
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_8851d"]
 
@@ -192,7 +198,6 @@ rotation = -1.5707964
 shape = SubResource("WorldBoundaryShape2D_tefeu")
 
 [node name="UICanvasLayer" type="CanvasLayer" parent="." unique_id=1383111321]
-visible = false
 
 [node name="FPSLabel" type="Label" parent="UICanvasLayer" unique_id=1710734963]
 unique_name_in_owner = true
@@ -241,7 +246,7 @@ horizontal_alignment = 1
 
 [node name="Subtitle" type="Label" parent="UICanvasLayer/Iris/TitleText/TitleText" unique_id=989640076]
 layout_mode = 2
-text = "An interactive demo by Yolwoocle"
+text = "An interactive demo by Léo Bernard (Yolwoocle)"
 label_settings = SubResource("LabelSettings_g4v7s")
 horizontal_alignment = 1
 
@@ -265,6 +270,24 @@ offset_right = 136.0
 grow_horizontal = 2
 grow_vertical = 0
 text = "Press Space"
+label_settings = SubResource("LabelSettings_g4v7s")
+horizontal_alignment = 1
+
+[node name="TutorialText" type="Label" parent="UICanvasLayer" unique_id=819595983]
+unique_name_in_owner = true
+material = SubResource("ShaderMaterial_0ld40")
+custom_minimum_size = Vector2(0, 26)
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -136.0
+offset_top = -26.0
+offset_right = 136.0
+grow_horizontal = 2
+grow_vertical = 0
+text = "Use arrow keys or A/D to move"
 label_settings = SubResource("LabelSettings_g4v7s")
 horizontal_alignment = 1
 

@@ -70,6 +70,10 @@ func _on_resume_button_pressed():
 
 
 func _on_reset_button_pressed():
+	paused = false
+	get_tree().paused = false
+	get_tree().paused = false
+	AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index("Music"), 0, false)
 	get_tree().reload_current_scene()
 
 

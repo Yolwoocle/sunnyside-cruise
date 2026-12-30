@@ -5,10 +5,13 @@ extends Node
 @onready var bike: Bike = %Bike
 @onready var start_canvas_layer: CanvasLayer = $UICanvasLayer
 @onready var pause_layer: CanvasLayer = $PauseLayer
+@onready var tutorial_text: Label = %TutorialText
 
+var tween: Tween
 var started = false
 
 func _ready() -> void:
+	started = false
 	start_canvas_layer.show()
 	bike.is_static = true
 
@@ -26,8 +29,11 @@ func _input(event: InputEvent) -> void:
 
 func start():
 	started = true
+	tutorial_text.hide()
 	
-	var tween = create_tween()
+	if tween:
+		tween.kill()
+	tween = create_tween()
 	tween.set_ease(Tween.EASE_IN_OUT)
 	tween.set_trans(Tween.TRANS_CUBIC)
 	
@@ -57,3 +63,16 @@ func start():
 		60, 600, 0.75
 	)
 	tween.tween_callback(func(): pause_layer.can_pause = true)
+	
+	tween.tween_interval(1.0)
+	tween.tween_callback(func(): tutorial_text.show())
+	tween.tween_method(
+		func(val): tutorial_text.material.set_shader_parameter("alpha", val), 
+		0.0, 1.0, 1.0
+	)
+	
+	tween.tween_interval(15.0)
+	tween.tween_method(
+		func(val): tutorial_text.material.set_shader_parameter("alpha", val), 
+		1.0, 0.0, 1.0
+	)
