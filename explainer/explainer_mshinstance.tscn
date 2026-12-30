@@ -1,0 +1,211 @@
+[gd_scene format=3 uid="uid://cligc204eqv65"]
+
+[ext_resource type="Shader" uid="uid://ytikrydpxbci" path="res://explainer/explainer_grid.gdshader" id="1_h5b07"]
+[ext_resource type="Texture2D" uid="uid://b5mk5kjppoey2" path="res://explainer/grid.png" id="2_jtj5t"]
+[ext_resource type="Texture2D" uid="uid://fv1l618s5xn0" path="res://scenes/MultiMeshInstance2D.svg" id="3_cqyxu"]
+[ext_resource type="Script" uid="uid://b17ga40mmob4w" path="res://explainer/node_2d.gd" id="4_crhj4"]
+[ext_resource type="Script" uid="uid://dqeooxu02qu22" path="res://explainer/multi_mesh_instance_2d.gd" id="5_qgdd8"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_fxgpb"]
+shader = ExtResource("1_h5b07")
+
+[sub_resource type="LabelSettings" id="LabelSettings_k4tvp"]
+font_size = 39
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_hdevk"]
+
+[sub_resource type="MultiMesh" id="MultiMesh_e4j87"]
+mesh = SubResource("PlaneMesh_hdevk")
+
+[node name="Node" type="Node2D" unique_id=796218376]
+
+[node name="Water8" type="TextureRect" parent="." unique_id=444517171]
+z_index = -20
+material = SubResource("ShaderMaterial_fxgpb")
+custom_minimum_size = Vector2(0, 22.97)
+offset_left = -153.0
+offset_top = -195.0
+offset_right = 1537.0
+offset_bottom = 738.0
+texture = ExtResource("2_jtj5t")
+stretch_mode = 1
+
+[node name="MultiMeshInstance2d" type="Sprite2D" parent="." unique_id=1307317014]
+position = Vector2(632, 261.99997)
+scale = Vector2(0.74999964, 0.74999964)
+texture = ExtResource("3_cqyxu")
+
+[node name="Node2D" type="Node2D" parent="." unique_id=303233684]
+script = ExtResource("4_crhj4")
+
+[node name="MultiMeshInstance2d2" type="Sprite2D" parent="Node2D" unique_id=312702770]
+position = Vector2(201.50002, 239.49998)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d3" type="Sprite2D" parent="Node2D" unique_id=1334935998]
+position = Vector2(305, 304)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d4" type="Sprite2D" parent="Node2D" unique_id=2079547790]
+position = Vector2(322, 186)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d5" type="Sprite2D" parent="Node2D" unique_id=590248095]
+position = Vector2(120, 92)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d6" type="Sprite2D" parent="Node2D" unique_id=2084431247]
+position = Vector2(238, 92)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d7" type="Sprite2D" parent="Node2D" unique_id=1047281758]
+position = Vector2(466, 147)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d8" type="Sprite2D" parent="Node2D" unique_id=745665448]
+position = Vector2(396, 109.000015)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d9" type="Sprite2D" parent="Node2D" unique_id=1581776525]
+position = Vector2(696, 95.00001)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d10" type="Sprite2D" parent="Node2D" unique_id=767385357]
+position = Vector2(840, 97)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d11" type="Sprite2D" parent="Node2D" unique_id=190956919]
+position = Vector2(816.00006, 207)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d12" type="Sprite2D" parent="Node2D" unique_id=827791336]
+position = Vector2(907, 317)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d13" type="Sprite2D" parent="Node2D" unique_id=1505136547]
+position = Vector2(919.00006, 252)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d14" type="Sprite2D" parent="Node2D" unique_id=248461220]
+position = Vector2(1017, 161.00002)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d15" type="Sprite2D" parent="Node2D" unique_id=446467576]
+position = Vector2(952.00006, 120)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d16" type="Sprite2D" parent="Node2D" unique_id=1149684595]
+position = Vector2(1026, 300)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d17" type="Sprite2D" parent="Node2D" unique_id=1863781314]
+position = Vector2(1004, 475)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d18" type="Sprite2D" parent="Node2D" unique_id=299475694]
+position = Vector2(872.00006, 506.00003)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d19" type="Sprite2D" parent="Node2D" unique_id=2074403224]
+position = Vector2(697, 477)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d20" type="Sprite2D" parent="Node2D" unique_id=1237469640]
+position = Vector2(553, 508)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d21" type="Sprite2D" parent="Node2D" unique_id=1725503316]
+position = Vector2(479, 458)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d22" type="Sprite2D" parent="Node2D" unique_id=598015172]
+position = Vector2(321, 468)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d23" type="Sprite2D" parent="Node2D" unique_id=1412804826]
+position = Vector2(213, 449)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d24" type="Sprite2D" parent="Node2D" unique_id=1524404823]
+position = Vector2(88, 384.00003)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d25" type="Sprite2D" parent="Node2D" unique_id=1362774548]
+position = Vector2(186, 324)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d26" type="Sprite2D" parent="Node2D" unique_id=1036109626]
+position = Vector2(140, 509)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d27" type="Sprite2D" parent="Node2D" unique_id=1681422075]
+position = Vector2(778, 516)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d28" type="Sprite2D" parent="Node2D" unique_id=435681886]
+position = Vector2(1138, 401)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d29" type="Sprite2D" parent="Node2D" unique_id=1908533692]
+position = Vector2(1124, 247)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d30" type="Sprite2D" parent="Node2D" unique_id=356643829]
+position = Vector2(1081, 91)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d31" type="Sprite2D" parent="Node2D" unique_id=1027621785]
+position = Vector2(1124, 509)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="MultiMeshInstance2d32" type="Sprite2D" parent="Node2D" unique_id=260495048]
+position = Vector2(572, 75)
+scale = Vector2(0.4062499, 0.4062499)
+texture = ExtResource("3_cqyxu")
+
+[node name="Label" type="Label" parent="." unique_id=757745990]
+offset_left = 430.0
+offset_top = 343.99997
+offset_right = 841.0
+offset_bottom = 397.99997
+text = "MultiMeshInstance2D"
+label_settings = SubResource("LabelSettings_k4tvp")
+
+[node name="Camera2D" type="Camera2D" parent="." unique_id=812104126]
+position = Vector2(636, 290)
+zoom = Vector2(0.64, 0.64)
+
+[node name="MultiMeshInstance2D" type="MultiMeshInstance2D" parent="." unique_id=602256400]
+multimesh = SubResource("MultiMesh_e4j87")
+texture = ExtResource("3_cqyxu")
+script = ExtResource("5_qgdd8")
